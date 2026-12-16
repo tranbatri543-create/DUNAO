@@ -1,0 +1,1991 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mô phỏng hệ thống lạnh ĐKN (Thiết bị thực tế & Quạt dàn lạnh)</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-dim: #eaeef4;
+      --panel-bg: #161b22;
+      --panel-card: #212832;
+      --panel-border: #334155;
+      --text: #111827;
+      --text-muted: #5f6368;
+      --border: #d0d5dd;
+      --primary: #2563eb;
+      --primary-bg: #dbeafe;
+      --positive: #047857;
+      --positive-bg: #d1fae5;
+      --error: #dc2626;
+      --error-bg: #fee2e2;
+      --ff-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --ff-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1115;
+        --surface: #181b20;
+        --surface-dim: #121418;
+        --text: #e5e7eb;
+        --text-muted: #9ca3af;
+        --border: #2e3440;
+        --primary: #60a5fa;
+        --primary-bg: #1e3a8a;
+        --positive: #34d399;
+        --positive-bg: #064e3b;
+        --error: #f87171;
+        --error-bg: #7f1d1d;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: var(--ff-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .app {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .header {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px;
+    }
+    .header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .header span { font-size: 13px; color: var(--text-muted); }
+    .view-tabs {
+      display: inline-flex; background: var(--surface-dim); padding: 4px; border-radius: 12px;
+      border: 1px solid var(--border); gap: 4px; align-self: flex-start;
+    }
+    .view-tab {
+      border: none; background: transparent; color: var(--text-muted); font-family: inherit;
+      font-size: 13.5px; font-weight: 600; padding: 8px 16px; border-radius: 8px; cursor: pointer;
+    }
+    .view-tab.is-active {
+      background: var(--primary); color: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    }
+    .view-section.is-hidden { display: none !important; }
+    .pwr-toggle-btn {
+      border: 1px solid #475569; background: #28303b; color: #f1f5f9;
+      font-family: inherit; font-size: 12px; font-weight: 600;
+      padding: 5px 12px; border-radius: 999px; cursor: pointer;
+    }
+    .pwr-toggle-btn.is-on { background: #065f46; border-color: #10b981; color: #d1fae5; }
+
+    /* Left-to-Right Real Equipment System */
+    .equip-board {
+      background: var(--panel-bg);
+      color: #f3f4f6;
+      border-radius: 16px;
+      padding: 14px;
+      border: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+    }
+    .board-title {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 13px; font-weight: 600; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    .temp-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #0f141a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+    .temp-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .t-btn {
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #28303b;
+      color: #f1f5f9;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .t-btn:hover { background: #334155; }
+    .t-val {
+      font-family: var(--ff-mono);
+      font-size: 16px;
+      font-weight: 700;
+      min-width: 56px;
+      text-align: center;
+    }
+    .cool-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: #334155;
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+    .cool-badge.is-cooling { background: #0ea5e9; color: #082f49; }
+    .cool-badge.is-idle { background: #065f46; color: #a7f3d0; }
+    .cool-badge.is-off { background: #334155; color: #94a3b8; }
+    .board-scroll { width: 100%; overflow-x: auto; }
+    .fan-spin { transform-origin: center; }
+    .fan-spin.is-running { animation: spin 0.7s linear infinite; }
+    .comp-vibe.is-running { animation: vibe 0.16s ease-in-out infinite alternate; }
+    .flow-dash.is-running { animation: flowdash 0.8s linear infinite; }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes vibe { from { transform: translate(0px, 0px); } to { transform: translate(0.7px, -0.7px); } }
+    @keyframes flowdash { to { stroke-dashoffset: -16; } }
+    .heat-wave { opacity: 0; transition: opacity 0.25s; }
+    .heat-wave.is-running { opacity: 1; }
+    .heat-line { fill: none; stroke-linecap: round; stroke-dasharray: 6 5; animation: flowdash 0.65s linear infinite; }
+    .cold-mist { opacity: 0; transition: opacity 0.25s; }
+    .cold-mist.is-running { opacity: 1; }
+    .frost-layer { transition: opacity 0.35s; pointer-events: none; }
+    .heat-glow { transition: opacity 0.35s; pointer-events: none; }
+    .mist-puff { animation: mistdrift 1.4s ease-out infinite; }
+    .mist-puff-2 { animation: mistdrift 1.4s ease-out 0.7s infinite; }
+    .flame-core { transform-box: fill-box; transform-origin: bottom center; animation: flicker 0.22s ease-in-out infinite alternate; }
+    .smoke-1 { animation: smokerise 1.5s ease-out infinite; }
+    .smoke-2 { animation: smokerise 1.5s ease-out 0.5s infinite; }
+    .smoke-3 { animation: smokerise 1.5s ease-out 1.0s infinite; }
+    @keyframes mistdrift {
+      0% { transform: translate(0px, 0px) scale(0.75); opacity: 0.9; }
+      100% { transform: translate(26px, -2px) scale(1.35); opacity: 0; }
+    }
+    @keyframes flicker {
+      0% { transform: scaleY(0.92) skewX(-3deg); opacity: 0.9; }
+      100% { transform: scaleY(1.12) skewX(4deg); opacity: 1; }
+    }
+    @keyframes smokerise {
+      0% { transform: translate(0px, 0px) scale(0.6); opacity: 0.85; }
+      60% { transform: translate(-4px, -18px) scale(1.15); opacity: 0.55; }
+      100% { transform: translate(4px, -34px) scale(1.55); opacity: 0; }
+    }
+    .rw-fire { fill: none; stroke: #f97316; stroke-width: 3.4; stroke-dasharray: 6 4; stroke-linecap: round; animation: flowdash 0.35s linear infinite; }
+    .rcard-fire { fill: #450a0a; stroke: #f97316; stroke-width: 2.2; animation: vibe 0.14s ease-in-out infinite alternate; }
+    .equip-alert {
+      display: none; padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      background: #450a0a; border: 1px solid #ef4444; color: #fecaca; line-height: 1.45;
+    }
+    .equip-alert.is-visible { display: block; }
+    .equip-alert.is-warn {
+      display: block; background: #422006; border-color: #f59e0b; color: #fde68a;
+    }
+    .wiring-subpanel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .wiring-subhead {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 13px; font-weight: 600; color: var(--text);
+    }
+
+    .panel {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 12px 14px;
+      background: var(--surface); border-radius: 12px; border: 1px solid var(--border);
+    }
+    .row-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .seg-group {
+      display: inline-flex; background: var(--surface-dim); padding: 3px; border-radius: 999px; gap: 2px;
+    }
+    .seg-btn {
+      border: none; background: transparent; color: var(--text-muted); font-family: inherit;
+      font-size: 13px; font-weight: 500; padding: 7px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    }
+    .seg-btn.is-active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .chip {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      font-family: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px;
+      border-radius: 999px; cursor: pointer; white-space: nowrap;
+    }
+    .chip.is-active { background: var(--primary-bg); border-color: var(--primary); }
+    .chip-sw.is-active { background: var(--positive-bg); border-color: var(--positive); }
+    .btn {
+      border: 1px solid var(--border); background: var(--surface-dim); color: var(--text);
+      font-family: inherit; font-size: 13px; font-weight: 500; padding: 7px 12px; border-radius: 8px; cursor: pointer;
+    }
+    .stage-wrap {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .probe-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .hint-line { font-size: 13px; color: var(--text-muted); margin: 0; }
+    .meter-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .card-lbl { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+    .card-txt { font-size: 13px; }
+    .meter-val { font-family: var(--ff-mono); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .meter-val.is-ok { color: var(--positive); }
+    .meter-val.is-err { color: var(--error); }
+    .clickable { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>Hệ thống lạnh ĐKN (Thiết bị thực tế & Mạch đo điện)</h1>
+      <span>Ngắt ở T_cài · Chạy lại khi Môi trường ≥ T_cài + 2°C</span>
+    </div>
+
+    <div class="view-tabs" role="tablist" aria-label="Chọn bảng hiển thị">
+      <button type="button" class="view-tab is-active" data-view="equip" role="tab" aria-selected="true">1. Bảng thiết bị thực tế</button>
+      <button type="button" class="view-tab" data-view="circuit" role="tab" aria-selected="false">2. Bảng mạch & Đo điện</button>
+    </div>
+
+    <!-- VIEW 1: LEFT-TO-RIGHT REAL EQUIPMENT SYSTEM -->
+    <div id="view-equip" class="view-section">
+    <div class="equip-board">
+      <div class="board-title">
+        <span>Tủ điện & Thiết bị lạnh thực tế (Trái → Phải)</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="pwr-toggle-btn" id="btn-equip-pwr">Cấp nguồn 220V: TẮT</button>
+          <span id="board-power-badge" style="color: #94a3b8;">NGUỒN: ĐANG TẮT</span>
+        </div>
+      </div>
+
+      <div class="temp-bar">
+        <div class="temp-ctrl">
+          <span style="color: #94a3b8;">Cài đặt (ĐKN):</span>
+          <button type="button" class="t-btn" id="set-minus">-</button>
+          <span class="t-val" id="val-tset" style="color: #38bdf8;">20.0°C</span>
+          <button type="button" class="t-btn" id="set-plus">+</button>
+        </div>
+        <div class="temp-ctrl">
+          <span style="color: #94a3b8;">Môi trường:</span>
+          <button type="button" class="t-btn" id="env-minus">-</button>
+          <span class="t-val" id="val-tenv" style="color: #f87171;">25.0°C</span>
+          <button type="button" class="t-btn" id="env-plus">+</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="cool-badge is-off" id="cool-status">CHƯA CẤP ĐIỆN</span>
+          <button type="button" class="t-btn" id="btn-sim-temp" style="width:auto;padding:0 10px;font-size:12px;background:#1e3a8a;border-color:#3b82f6;">Hạ nhiệt tự động: BẬT</button>
+        </div>
+      </div>
+
+      <div class="temp-bar" style="padding:8px 12px;">
+        <div class="row-wrap">
+          <span style="font-size:12.5px;color:#94a3b8;font-weight:600;">Thao tác thiết bị:</span>
+          <button type="button" class="chip is-active" data-eqmode="toggle" style="background:#1e3a8a;border-color:#3b82f6;color:#f8fafc;">Bật / Tắt</button>
+          <button type="button" class="chip" data-eqmode="short" style="background:#28303b;border-color:#475569;color:#fca5a5;">Chập thiết bị</button>
+          <button type="button" class="chip" data-eqmode="broken" style="background:#28303b;border-color:#475569;color:#fde68a;">Làm hư thiết bị</button>
+          <button type="button" class="t-btn" id="btn-clear-faults" style="width:auto;padding:0 10px;font-size:12px;">Sửa hết lỗi</button>
+        </div>
+        <span id="eq-mode-hint" style="font-size:12px;color:#94a3b8;">Đang chọn: Bấm vào thiết bị bất kỳ để Bật / Tắt.</span>
+      </div>
+
+      <div class="board-scroll">
+        <svg id="real-sys-svg" viewBox="0 0 920 342" width="100%" style="min-width: 720px;" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="g-metal" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#334155" />
+              <stop offset="100%" stop-color="#1e293b" />
+            </linearGradient>
+            <linearGradient id="g-panel" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#1e242d" />
+              <stop offset="100%" stop-color="#11161d" />
+            </linearGradient>
+            <linearGradient id="g-yellow" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#fde047" />
+              <stop offset="100%" stop-color="#eab308" />
+            </linearGradient>
+            <radialGradient id="g-estop" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#f87171" />
+              <stop offset="60%" stop-color="#dc2626" />
+              <stop offset="100%" stop-color="#7f1d1d" />
+            </radialGradient>
+            <linearGradient id="g-comp" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#334155" />
+              <stop offset="50%" stop-color="#0f172a" />
+              <stop offset="100%" stop-color="#020617" />
+            </linearGradient>
+            <linearGradient id="g-brass" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#b45309" />
+              <stop offset="50%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#92400e" />
+            </linearGradient>
+            <linearGradient id="g-evap" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e2e8f0" />
+              <stop offset="100%" stop-color="#94a3b8" />
+            </linearGradient>
+          </defs>
+          <style>
+            .rw-off { fill: none; stroke: #475569; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+            .rw-live { fill: none; stroke: #ef4444; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+            .rw-l-off { fill: none; stroke: #b91c1c; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+            .rw-l-live { fill: none; stroke: #ef4444; stroke-width: 3.1; stroke-linecap: round; stroke-linejoin: round; }
+            .rw-n { fill: none; stroke: #3b82f6; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+            .rw-y-off { fill: none; stroke: #ca8a04; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+            .rw-y-live { fill: none; stroke: #facc15; stroke-width: 3.1; stroke-linecap: round; stroke-linejoin: round; }
+            .rw-neu { fill: none; stroke: #3b82f6; stroke-width: 2.2; stroke-dasharray: 6 3; stroke-linecap: round; }
+            .rw-err { fill: none; stroke: #ef4444; stroke-width: 2.8; stroke-dasharray: 5 3; stroke-linecap: round; }
+            .rcard { fill: url(#g-panel); stroke: #475569; stroke-width: 1.5; }
+            .rcard-on { fill: #072d24; stroke: #34d399; stroke-width: 2; }
+            .rcard-cool { fill: #092e46; stroke: #38bdf8; stroke-width: 2; }
+            .rcard-err { fill: #451a1f; stroke: #ef4444; stroke-width: 2; }
+            .rtit { font-size: 11.5px; font-weight: 700; fill: #f1f5f9; pointer-events: none; }
+            .rsub { font-size: 10.5px; fill: #94a3b8; pointer-events: none; }
+            .rled { font-family: monospace; font-size: 15px; font-weight: 700; fill: #475569; pointer-events: none; }
+            .rled-on { font-family: monospace; font-size: 15px; font-weight: 700; fill: #fb7185; pointer-events: none; }
+            .din-rail { fill: #26303d; stroke: #3b4758; stroke-width: 1; }
+            .term-screw { fill: #cbd5e1; stroke: #475569; stroke-width: 1; }
+          </style>
+
+          <!-- Subtle DIN rail background behind control gear -->
+          <rect class="din-rail" x="14" y="92" width="590" height="22" rx="3" />
+          <rect class="din-rail" x="480" y="218" width="124" height="22" rx="3" />
+
+          <!-- Column Headers -->
+          <text class="rsub" x="50" y="16" text-anchor="middle">1. NGUỒN (CB)</text>
+          <text class="rsub" x="152" y="16" text-anchor="middle">2. DỪNG KHẨN</text>
+          <text class="rsub" x="260" y="16" text-anchor="middle">3. CÔNG TẮC</text>
+          <text class="rsub" x="392" y="16" text-anchor="middle">4. BỘ ĐK NHIỆT</text>
+          <text class="rsub" x="545" y="16" text-anchor="middle">5. KHỞI ĐỘNG TỪ</text>
+          <text class="rsub" x="775" y="16" text-anchor="middle">6. HỆ THỐNG TẢI LÀM LẠNH</text>
+
+          <!-- Main L (Phase) Busbar & N (Neutral) Busbar -->
+          <path id="rw-bus-l" class="rw-off" d="M 78 72 L 90 72 L 90 266" />
+          <path class="rw-neu" d="M 50 156 L 50 330 L 908 330 L 908 84" />
+          <!-- Dynamic User-Wired Connections on Equipment Board -->
+          <g id="real-wires-layer"></g>
+
+          <!-- 1. NGUỒN: 2-Pole MCB (Aptomat) -->
+          <g>
+            <rect id="rc-pwr" class="rcard" x="16" y="36" width="66" height="120" rx="8" />
+            <rect fill="#0f172a" stroke="#334155" x="22" y="42" width="54" height="16" rx="3" />
+            <text class="rtit" x="49" y="54" text-anchor="middle" style="font-size:10px;">MCB 2P</text>
+            <!-- Toggle bar -->
+            <rect fill="#334155" x="24" y="70" width="50" height="24" rx="4" />
+            <rect id="vis-mcb-bar" fill="#ef4444" x="28" y="74" width="42" height="12" rx="3" />
+            <text class="rtit" x="49" y="114" text-anchor="middle">220V AC</text>
+            <text class="rsub" x="49" y="130" text-anchor="middle">L (Pha)</text>
+            <text class="rsub" x="49" y="145" text-anchor="middle">N (0V)</text>
+            <circle class="term-screw" cx="78" cy="72" r="3" />
+          </g>
+
+          <!-- 2. DỪNG KHẨN (Yellow Box + 3D Mushroom Button) -->
+          <g id="eq-dk" class="clickable">
+            <rect id="rc-dk" class="rcard" x="108" y="34" width="88" height="106" rx="10" />
+            <!-- Yellow industrial box -->
+            <rect fill="url(#g-yellow)" stroke="#a16207" stroke-width="1.5" x="122" y="44" width="60" height="58" rx="8" />
+            <!-- Corner screws -->
+            <circle fill="#713f12" cx="128" cy="50" r="2" /><circle fill="#713f12" cx="176" cy="50" r="2" />
+            <circle fill="#713f12" cx="128" cy="96" r="2" /><circle fill="#713f12" cx="176" cy="96" r="2" />
+            <!-- Collar & Mushroom -->
+            <circle fill="#1e293b" cx="152" cy="73" r="19" />
+            <circle id="vis-estop" fill="url(#g-estop)" stroke="#7f1d1d" stroke-width="2" cx="152" cy="73" r="15" />
+            <path fill="none" stroke="#fecaca" stroke-width="1.2" opacity="0.6" d="M 143 66 A 10 10 0 0 1 158 63" />
+            <text class="rtit" x="152" y="122" text-anchor="middle">DK (Dừng khẩn)</text>
+            <text id="sub-dk" class="rsub" x="152" y="135" text-anchor="middle">NC: Đang thông</text>
+            <circle class="term-screw" cx="108" cy="72" r="3" />
+            <circle class="term-screw" cx="196" cy="72" r="3" />
+          </g>
+
+          <!-- 3. CÔNG TẮC (Rocker / Selector Switch K) -->
+          <g id="eq-k" class="clickable">
+            <rect id="rc-k" class="rcard" x="216" y="34" width="88" height="106" rx="10" />
+            <rect fill="#0f172a" stroke="#64748b" stroke-width="1.5" x="235" y="44" width="50" height="58" rx="6" />
+            <rect fill="#1e293b" x="242" y="50" width="36" height="46" rx="4" />
+            <rect id="vis-k-rect" fill="#16a34a" x="245" y="53" width="30" height="20" rx="3" />
+            <text id="vis-k-txt" class="rtit" x="260" y="67" text-anchor="middle" style="font-size:10px;">ON</text>
+            <text class="rsub" x="260" y="90" text-anchor="middle" style="font-size:9px;">I / O</text>
+            <text class="rtit" x="260" y="122" text-anchor="middle">Công tắc K</text>
+            <text id="sub-k" class="rsub" x="260" y="135" text-anchor="middle">Đang bật</text>
+            <circle class="term-screw" cx="216" cy="72" r="3" />
+            <circle class="term-screw" cx="304" cy="72" r="3" />
+          </g>
+
+          <!-- 4. BỘ ĐIỀU KHIỂN NHIỆT (ĐKN - Digital Thermostat) -->
+          <g id="eq-32" class="clickable">
+            <rect id="rc-dkn" class="rcard" x="328" y="30" width="128" height="132" rx="10" />
+            <!-- Front bezel -->
+            <rect fill="#0b0f14" stroke="#475569" stroke-width="1.5" x="336" y="38" width="112" height="58" rx="6" />
+            <!-- 7-seg window -->
+            <rect fill="#020617" stroke="#334155" x="342" y="44" width="80" height="32" rx="4" />
+            <text id="vis-dkn-led" class="rled" x="382" y="65" text-anchor="middle">- - . -</text>
+            <!-- Mini keypad & snowflake LED -->
+            <circle id="vis-dkn-led-cool" fill="#334155" cx="434" cy="52" r="4" />
+            <rect fill="#334155" x="427" y="62" width="14" height="6" rx="2" />
+            <rect fill="#334155" x="427" y="72" width="14" height="6" rx="2" />
+            <text id="lbl-dkn-set" class="rsub" x="392" y="90" text-anchor="middle">ĐKN (Cài 20°C)</text>
+            <!-- Relay 3-2 pill -->
+            <rect id="vis-32-pill" fill="#334155" x="340" y="104" width="104" height="26" rx="6" />
+            <text id="vis-32-txt" class="rtit" x="392" y="121" text-anchor="middle">3–2: HỞ</text>
+            <text class="rsub" x="392" y="148" text-anchor="middle">Tiếp điểm điều khiển</text>
+            <circle class="term-screw" cx="328" cy="72" r="3" />
+            <circle class="term-screw" cx="328" cy="140" r="3" />
+            <circle class="term-screw" cx="456" cy="124" r="3" />
+          </g>
+
+          <!-- 5. KHỞI ĐỘNG TỪ (Contactor K1 & K2) -->
+          <g id="eq-k1" class="clickable">
+            <rect id="rc-k1" class="rcard" x="490" y="34" width="110" height="104" rx="8" />
+            <!-- Top terminal strip -->
+            <rect fill="#0f172a" x="496" y="40" width="98" height="16" rx="3" />
+            <circle class="term-screw" cx="512" cy="48" r="2.5" /><circle class="term-screw" cx="545" cy="48" r="2.5" /><circle class="term-screw" cx="578" cy="48" r="2.5" />
+            <text class="rtit" x="545" y="72" text-anchor="middle">Contactor K1</text>
+            <!-- Mechanical plunger window -->
+            <rect fill="#0f172a" stroke="#475569" x="506" y="78" width="78" height="26" rx="4" />
+            <rect id="vis-k1-box" fill="#475569" x="510" y="81" width="70" height="20" rx="3" />
+            <text id="vis-k1-txt" class="rtit" x="545" y="95" text-anchor="middle" style="font-size:10.5px;">HỞ</text>
+            <text id="sub-k1-coil" class="rsub" x="545" y="118" text-anchor="middle">Cuộn: Mất</text>
+            <text class="rsub" x="545" y="131" text-anchor="middle">(Cấp Máy nén)</text>
+            <circle class="term-screw" cx="490" cy="72" r="3" />
+            <circle class="term-screw" cx="490" cy="100" r="3" />
+            <circle class="term-screw" cx="600" cy="84" r="3" />
+          </g>
+
+          <g id="eq-k2" class="clickable">
+            <rect id="rc-k2" class="rcard" x="490" y="174" width="110" height="104" rx="8" />
+            <rect fill="#0f172a" x="496" y="180" width="98" height="16" rx="3" />
+            <circle class="term-screw" cx="512" cy="188" r="2.5" /><circle class="term-screw" cx="545" cy="188" r="2.5" /><circle class="term-screw" cx="578" cy="188" r="2.5" />
+            <text class="rtit" x="545" y="212" text-anchor="middle">Contactor K2</text>
+            <rect fill="#0f172a" stroke="#475569" x="506" y="218" width="78" height="26" rx="4" />
+            <rect id="vis-k2-box" fill="#475569" x="510" y="221" width="70" height="20" rx="3" />
+            <text id="vis-k2-txt" class="rtit" x="545" y="235" text-anchor="middle" style="font-size:10.5px;">HỞ</text>
+            <text id="sub-k2-coil" class="rsub" x="545" y="258" text-anchor="middle">Cuộn: Mất</text>
+            <text class="rsub" x="545" y="271" text-anchor="middle">(Cấp Quạt + VĐT)</text>
+            <circle class="term-screw" cx="490" cy="210" r="3" />
+            <circle class="term-screw" cx="490" cy="238" r="3" />
+            <circle class="term-screw" cx="600" cy="224" r="3" />
+          </g>
+
+          <!-- 6. TẢI LÀM LẠNH (Realistic Equipment Graphics) -->
+          <!-- 6A. Máy nén (MN - Hermetic Compressor) -->
+          <g id="eq-mn" class="clickable">
+            <rect id="rc-mn" class="rcard" x="650" y="34" width="246" height="66" rx="10" />
+            <g transform="translate(686, 68)"><g id="icon-comp" class="comp-vibe">
+              <!-- Mounting feet -->
+              <rect fill="#475569" x="-20" y="18" width="40" height="5" rx="2" />
+              <!-- Copper suction & discharge tubes -->
+              <path fill="none" stroke="#d97706" stroke-width="3.5" stroke-linecap="round" d="M 12 -14 L 22 -14 L 22 -22" />
+              <path fill="none" stroke="#b45309" stroke-width="3.5" stroke-linecap="round" d="M -14 -8 L -24 -8 L -24 6" />
+              <!-- Dome body -->
+              <rect fill="url(#g-comp)" stroke="#64748b" stroke-width="1.3" x="-16" y="-18" width="32" height="36" rx="14" />
+              <!-- Terminal box -->
+              <rect fill="#1e293b" stroke="#64748b" x="-7" y="-5" width="14" height="12" rx="2" />
+              <circle id="led-mn" fill="#475569" cx="0" cy="1" r="2.5" />
+            </g></g>
+            <text class="rtit" x="795" y="60" text-anchor="middle">Máy nén (MN)</text>
+            <text id="txt-mn" class="rsub" x="795" y="79" text-anchor="middle">Đang dừng</text>
+            <circle class="term-screw" cx="650" cy="84" r="3" />
+          </g>
+
+          <!-- 6B. Quạt dàn nóng (Q_dn - Outdoor Condenser Unit) -->
+          <g id="eq-q" class="clickable">
+            <rect id="rc-q" class="rcard" x="650" y="110" width="246" height="68" rx="10" />
+            <!-- Condenser metal casing + fins -->
+            <rect fill="url(#g-metal)" stroke="#64748b" stroke-width="1.2" x="662" y="118" width="60" height="52" rx="5" />
+            <line stroke="#475569" stroke-width="1" x1="666" y1="126" x2="718" y2="126" />
+            <line stroke="#475569" stroke-width="1" x1="666" y1="134" x2="718" y2="134" />
+            <line stroke="#475569" stroke-width="1" x1="666" y1="142" x2="718" y2="142" />
+            <line stroke="#475569" stroke-width="1" x1="666" y1="150" x2="718" y2="150" />
+            <line stroke="#475569" stroke-width="1" x1="666" y1="158" x2="718" y2="158" />
+            <!-- Heat shimmer around condenser -->
+            <rect id="heat-glow" class="heat-glow" opacity="0" fill="none" stroke="#f97316" stroke-width="3" x="660" y="116" width="64" height="56" rx="6" />
+            <!-- Fan grille ring -->
+            <circle fill="#0f172a" stroke="#94a3b8" stroke-width="1.6" cx="692" cy="144" r="20" />
+            <g transform="translate(692, 144)"><g id="icon-fan-hot" class="fan-spin" style="transform-box: fill-box;">
+              <path fill="#f59e0b" d="M 0 0 C 5 -12, 14 -10, 12 -2 C 10 2, 4 2, 0 0 Z" />
+              <path fill="#f59e0b" d="M 0 0 C 12 5, 10 14, 2 12 C -2 10, -2 4, 0 0 Z" />
+              <path fill="#f59e0b" d="M 0 0 C -5 12, -14 10, -12 2 C -10 -2, -4 -2, 0 0 Z" />
+              <path fill="#f59e0b" d="M 0 0 C -12 -5, -10 -14, -2 -12 C 2 -10, 2 -4, 0 0 Z" />
+              <circle fill="#cbd5e1" cx="0" cy="0" r="3.5" />
+            </g></g>
+            <!-- Warm exhaust heat waves -->
+            <g id="air-hot" class="heat-wave">
+              <path class="heat-line" stroke="#f97316" stroke-width="2.2" d="M 724 128 Q 733 123 742 128 T 758 128" />
+              <path class="heat-line" stroke="#ef4444" stroke-width="2.4" d="M 724 142 Q 734 137 744 142 T 762 142" />
+              <path class="heat-line" stroke="#fb923c" stroke-width="2.2" d="M 724 156 Q 733 151 742 156 T 758 156" />
+              <polygon fill="#fb923c" points="758,125 764,128 758,131" />
+              <polygon fill="#ef4444" points="762,139 768,142 762,145" />
+              <polygon fill="#fb923c" points="758,153 764,156 758,159" />
+            </g>
+            <text class="rtit" x="814" y="138" text-anchor="middle">Quạt dàn nóng (Q nóng)</text>
+            <text id="txt-q" class="rsub" x="814" y="156" text-anchor="middle">Đang dừng</text>
+            <circle class="term-screw" cx="650" cy="148" r="3" />
+          </g>
+
+          <!-- 6C. Quạt dàn lạnh (Q_dl - Indoor Evaporator Unit) -->
+          <g id="eq-qdl" class="clickable">
+            <rect id="rc-qdl" class="rcard" x="650" y="188" width="246" height="68" rx="10" />
+            <!-- Evaporator aluminum coil casing -->
+            <rect fill="url(#g-evap)" stroke="#64748b" stroke-width="1.2" x="662" y="196" width="60" height="52" rx="5" />
+            <line stroke="#64748b" stroke-width="1" x1="666" y1="204" x2="718" y2="204" />
+            <line stroke="#64748b" stroke-width="1" x1="666" y1="212" x2="718" y2="212" />
+            <line stroke="#64748b" stroke-width="1" x1="666" y1="220" x2="718" y2="220" />
+            <line stroke="#64748b" stroke-width="1" x1="666" y1="228" x2="718" y2="228" />
+            <line stroke="#64748b" stroke-width="1" x1="666" y1="236" x2="718" y2="236" />
+            <!-- Frost & Ice buildup around evaporator coil (intensity scales with low temp) -->
+            <g id="frost-layer" class="frost-layer" opacity="0">
+              <rect id="frost-rim" fill="none" stroke="#e0f2fe" stroke-width="3.5" x="660" y="194" width="64" height="56" rx="6" />
+              <path id="frost-top" fill="#f0f9ff" opacity="0.85" d="M 662 196 Q 672 191 682 196 Q 692 190 702 196 Q 712 192 722 196 L 722 203 Q 710 207 700 202 Q 688 208 676 202 Q 668 206 662 202 Z" />
+              <path id="frost-bot" fill="#e0f2fe" opacity="0.85" d="M 662 248 Q 674 254 686 248 Q 698 255 710 248 Q 716 252 722 248 L 722 241 Q 710 237 698 242 Q 684 236 672 242 Q 666 239 662 242 Z" />
+              <g id="frost-flakes" fill="#ffffff" font-size="11" font-weight="700">
+                <text x="664" y="210">❄</text><text x="711" y="210">❄</text>
+                <text x="664" y="242">❄</text><text x="711" y="242">❄</text>
+              </g>
+              <rect id="frost-freeze" fill="#bae6fd" opacity="0" x="662" y="196" width="60" height="52" rx="5" />
+            </g>
+            <!-- Fan grille ring -->
+            <circle fill="#0c4a6e" stroke="#e0f2fe" stroke-width="1.6" cx="692" cy="222" r="20" />
+            <g transform="translate(692, 222)"><g id="icon-fan-cold" class="fan-spin" style="transform-box: fill-box;">
+              <path fill="#38bdf8" d="M 0 0 C 5 -12, 14 -10, 12 -2 C 10 2, 4 2, 0 0 Z" />
+              <path fill="#38bdf8" d="M 0 0 C 12 5, 10 14, 2 12 C -2 10, -2 4, 0 0 Z" />
+              <path fill="#38bdf8" d="M 0 0 C -5 12, -14 10, -12 2 C -10 -2, -4 -2, 0 0 Z" />
+              <path fill="#38bdf8" d="M 0 0 C -12 -5, -10 -14, -2 -12 C 2 -10, 2 -4, 0 0 Z" />
+              <circle fill="#f8fafc" cx="0" cy="0" r="3.5" />
+            </g></g>
+            <!-- Cold misty air & frost puffs -->
+            <g id="air-cold" class="cold-mist">
+              <path class="heat-line" stroke="#38bdf8" stroke-width="2.2" d="M 724 209 Q 734 205 744 209 T 760 209" />
+              <path class="heat-line" stroke="#7dd3fc" stroke-width="2.4" d="M 724 222 Q 734 218 744 222 T 764 222" />
+              <path class="heat-line" stroke="#38bdf8" stroke-width="2.2" d="M 724 235 Q 734 231 744 235 T 760 235" />
+              <circle class="mist-puff" fill="#bae6fd" opacity="0.65" cx="732" cy="214" r="5" />
+              <circle class="mist-puff-2" fill="#e0f2fe" opacity="0.6" cx="736" cy="228" r="6" />
+              <circle class="mist-puff" fill="#7dd3fc" opacity="0.5" cx="742" cy="221" r="4.5" />
+            </g>
+            <text class="rtit" x="814" y="216" text-anchor="middle">Quạt dàn lạnh (Q lạnh)</text>
+            <text id="txt-qdl" class="rsub" x="814" y="234" text-anchor="middle">Đang dừng</text>
+            <circle class="term-screw" cx="650" cy="224" r="3" />
+          </g>
+
+          <!-- 6D. Van điện từ (VĐT - Brass Solenoid Valve) -->
+          <g id="eq-vdt" class="clickable">
+            <rect id="rc-vdt" class="rcard" x="650" y="266" width="246" height="50" rx="10" />
+            <g transform="translate(692, 294)">
+              <!-- Brass pipe & body -->
+              <rect fill="url(#g-brass)" x="-24" y="-3" width="48" height="8" rx="2" />
+              <rect fill="url(#g-brass)" x="-9" y="-7" width="18" height="16" rx="3" />
+              <!-- Solenoid coil head -->
+              <rect id="vis-vdt-coil" fill="#1e293b" stroke="#64748b" stroke-width="1.3" x="-11" y="-22" width="22" height="16" rx="3" />
+              <circle id="led-vdt" fill="#475569" cx="0" cy="-14" r="3" />
+            </g>
+            <text class="rtit" x="814" y="287" text-anchor="middle">Van điện từ (VĐT)</text>
+            <text id="txt-vdt" class="rsub" x="814" y="304" text-anchor="middle">Đang đóng</text>
+            <circle class="term-screw" cx="650" cy="292" r="3" />
+          </g>
+          <!-- Fire & Black Smoke FX Layer -->
+          <g id="real-fx-layer" pointer-events="none"></g>
+        </svg>
+      </div>
+      <div id="equip-alert" class="equip-alert"></div>
+    </div>
+
+    <div class="wiring-subpanel" style="margin-top:12px;">
+      <div class="wiring-subhead">
+        <span>Bảng mạch đấu dây (Đấu dây ở dưới → Dây hiện lên bảng thiết bị phía trên)</span>
+        <div class="row-wrap">
+          <button type="button" class="chip is-active" data-wtool="draw">Vẽ dây</button>
+          <button type="button" class="chip" data-wtool="erase">Xóa dây</button>
+          <button type="button" class="btn" id="btn-eq-clear">Xóa hết dây</button>
+          <button type="button" class="btn" id="btn-eq-reset">Reset mạch mẫu</button>
+        </div>
+      </div>
+      <p class="hint-line" id="wiring-hint">Bấm chân thứ nhất rồi chân thứ hai để đấu dây. Nếu đấu chập L–N hoặc đấu ngược L–N, thiết bị sẽ báo cháy/chập khi bật nguồn!</p>
+      <svg id="wiring-svg" viewBox="0 0 560 345" width="100%" xmlns="http://www.w3.org/2000/svg">
+        <line id="wvis-bus-l" class="bus-l" x1="36" y1="24" x2="36" y2="326" />
+        <line class="bus-n" x1="524" y1="24" x2="524" y2="326" />
+        <text class="lbl" x="36" y="15" text-anchor="middle">L (Pha)</text>
+        <text class="lbl" x="524" y="15" text-anchor="middle">N (0V)</text>
+        <g id="w-wires-layer"></g>
+        <g id="w-devs-layer"></g>
+        <g id="w-pins-layer"></g>
+      </svg>
+    </div>
+    </div>
+
+    <!-- VIEW 2: SCHEMATIC & MULTIMETER -->
+    <div id="view-circuit" class="view-section is-hidden" style="display:flex;flex-direction:column;gap:12px;">
+    <!-- MODE & RESET -->
+    <div class="panel">
+      <div class="seg-group" role="group" aria-label="Chế độ đo">
+        <button type="button" class="seg-btn is-active" data-mode="cold">Tắt nguồn (Đo Ω)</button>
+        <button type="button" class="seg-btn" data-mode="hot">Cắm điện (Đo V)</button>
+      </div>
+      <div class="row-wrap">
+        <button type="button" class="btn" id="btn-clear">Xóa hết dây</button>
+        <button type="button" class="btn" id="btn-reset">Reset mạch mẫu</button>
+      </div>
+    </div>
+
+    <!-- SCHEMATIC & TOOLS -->
+    <div class="stage-wrap">
+      <div class="probe-bar">
+        <div class="row-wrap" role="group" aria-label="Công cụ thao tác">
+          <button type="button" class="chip is-active" aria-pressed="true" data-tool="draw">Vẽ dây</button>
+          <button type="button" class="chip" aria-pressed="false" data-tool="erase">Xóa dây</button>
+          <button type="button" class="chip" aria-pressed="false" data-tool="red">Đặt Que Đỏ</button>
+          <button type="button" class="chip" aria-pressed="false" data-tool="black">Đặt Que Đen</button>
+          <button type="button" class="chip" aria-pressed="false" data-tool="short">Bị chập</button>
+          <button type="button" class="chip" aria-pressed="false" data-tool="open">Bị đứt</button>
+          <button type="button" class="chip" aria-pressed="false" data-tool="degraded">Bị hư</button>
+        </div>
+        <div class="row-wrap" role="group" aria-label="Tiếp điểm">
+          <button type="button" class="chip chip-sw is-active" aria-pressed="true" id="chip-dk">DK: Thông</button>
+          <button type="button" class="chip chip-sw is-active" aria-pressed="true" id="chip-k">K: Thông</button>
+          <button type="button" class="chip chip-sw" aria-pressed="false" id="chip-32">3-2: Hở</button>
+          <button type="button" class="chip chip-sw" aria-pressed="false" id="chip-k1">K1: Hở</button>
+          <button type="button" class="chip chip-sw" aria-pressed="false" id="chip-k2">K2: Hở</button>
+        </div>
+      </div>
+      <p class="hint-line" id="tool-hint">Chế độ Vẽ dây: Bấm vào chân thứ nhất rồi bấm chân thứ hai để nối dây.</p>
+
+      <svg id="circuit-svg" viewBox="0 0 560 355" width="100%" xmlns="http://www.w3.org/2000/svg">
+        <style>
+          .bus-l { fill: none; stroke: #dc2626; stroke-width: 2.6; stroke-linecap: round; }
+          .bus-l-live { fill: none; stroke: #ef4444; stroke-width: 3.2; stroke-linecap: round; }
+          .bus-l-short { fill: none; stroke: #f97316; stroke-width: 3.2; stroke-linecap: round; }
+          .bus-n { fill: none; stroke: #2563eb; stroke-width: 2.6; stroke-linecap: round; }
+          .user-wire { fill: none; stroke: #ca8a04; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+          .user-wire-live { fill: none; stroke: #facc15; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+          .wire-l { fill: none; stroke: #ef4444; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+          .wire-n { fill: none; stroke: #3b82f6; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+          .wire-y { fill: none; stroke: #ca8a04; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+          .wire-y-live { fill: none; stroke: #facc15; stroke-width: 2.9; stroke-linecap: round; stroke-linejoin: round; }
+          .user-wire-hit { fill: none; stroke: transparent; stroke-width: 14; stroke-linecap: round; cursor: pointer; }
+          .comp-box { fill: var(--surface-dim); stroke: var(--border); stroke-width: 1.25; }
+          .comp-on { fill: var(--positive-bg); stroke: var(--positive); stroke-width: 1.5; }
+          .comp-err { fill: var(--error-bg); stroke: var(--error); stroke-width: 1.5; }
+          .sw-closed { fill: none; stroke: var(--positive); stroke-width: 2.4; stroke-linecap: round; }
+          .sw-open { fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-linecap: round; }
+          .sw-fault { fill: none; stroke: var(--error); stroke-width: 2.4; stroke-dasharray: 4 3; stroke-linecap: round; }
+          .lbl { font-size: 12.5px; font-weight: 500; fill: var(--text); pointer-events: none; }
+          .lbl-sm { font-size: 12px; font-weight: 400; fill: var(--text-muted); pointer-events: none; }
+          .lbl-err { font-size: 12px; font-weight: 500; fill: var(--error); pointer-events: none; }
+          .pin { fill: var(--surface); stroke: var(--text-muted); stroke-width: 1.6; cursor: pointer; }
+          .pin-sel { fill: var(--primary-bg); stroke: var(--primary); stroke-width: 2.4; cursor: pointer; }
+          .pin-red { fill: var(--error); stroke: var(--surface); stroke-width: 2; cursor: pointer; }
+          .pin-blk { fill: var(--text); stroke: var(--surface); stroke-width: 2; cursor: pointer; }
+          .lead-red { fill: none; stroke: var(--error); stroke-width: 2.2; stroke-dasharray: 5 3; stroke-linecap: round; pointer-events: none; }
+          .lead-blk { fill: none; stroke: var(--text); stroke-width: 2.2; stroke-dasharray: 5 3; stroke-linecap: round; pointer-events: none; }
+          .probe-handle { cursor: grab; touch-action: none; }
+          .probe-handle:active { cursor: grabbing; }
+        </style>
+
+        <line id="vis-bus-l" class="bus-l" x1="36" y1="24" x2="36" y2="326" />
+        <line id="vis-bus-n" class="bus-n" x1="524" y1="24" x2="524" y2="326" />
+        <text class="lbl" x="36" y="15" text-anchor="middle">L (Pha)</text>
+        <text class="lbl" x="524" y="15" text-anchor="middle">N (0V)</text>
+
+        <g id="wires-layer"></g>
+
+        <!-- Rung 1: DK -> K -> ĐKN -->
+        <g class="clickable dev-node" data-dev="dk">
+          <rect fill="transparent" x="86" y="34" width="52" height="32" rx="16" />
+          <line id="sym-dk" class="sw-closed" x1="94" y1="50" x2="130" y2="50" />
+          <text id="lbl-dk" class="lbl" x="112" y="34" text-anchor="middle">DK</text>
+        </g>
+        <g class="clickable dev-node" data-dev="k">
+          <rect fill="transparent" x="172" y="34" width="52" height="32" rx="16" />
+          <line id="sym-k" class="sw-closed" x1="180" y1="50" x2="216" y2="50" />
+          <text id="lbl-k" class="lbl" x="198" y="34" text-anchor="middle">K</text>
+        </g>
+        <g class="clickable dev-node" data-dev="dkn">
+          <rect id="box-dkn" class="comp-box" x="306" y="34" width="132" height="32" rx="16" />
+          <text id="lbl-dkn" class="lbl" x="372" y="54" text-anchor="middle">ĐKN (3.32kΩ)</text>
+        </g>
+
+        <!-- Rung 2: 3-2 -> K1 || K2 -->
+        <g class="clickable dev-node" data-dev="c32">
+          <rect fill="transparent" x="110" y="102" width="52" height="34" rx="16" />
+          <line class="sw-open" x1="126" y1="110" x2="126" y2="128" />
+          <line class="sw-open" x1="146" y1="110" x2="146" y2="128" />
+          <line id="sym-32" class="sw-closed" x1="126" y1="119" x2="146" y2="119" />
+          <text id="lbl-32" class="lbl-sm" x="136" y="102" text-anchor="middle">3 - 2</text>
+        </g>
+        <g class="clickable dev-node" data-dev="k1_coil">
+          <rect id="box-k1" class="comp-box" x="306" y="84" width="132" height="28" rx="14" />
+          <text id="lbl-k1" class="lbl" x="372" y="102" text-anchor="middle">Cuộn K1</text>
+        </g>
+        <g class="clickable dev-node" data-dev="k2_coil">
+          <rect id="box-k2" class="comp-box" x="306" y="124" width="132" height="28" rx="14" />
+          <text id="lbl-k2" class="lbl" x="372" y="142" text-anchor="middle">Cuộn K2</text>
+        </g>
+
+        <!-- Rung 3: K1 -> MN -->
+        <g class="clickable dev-node" data-dev="k1c">
+          <rect fill="transparent" x="130" y="166" width="52" height="34" rx="16" />
+          <line class="sw-open" x1="146" y1="174" x2="146" y2="192" />
+          <line class="sw-open" x1="166" y1="174" x2="166" y2="192" />
+          <line id="sym-k1c" class="sw-closed" x1="146" y1="183" x2="166" y2="183" />
+          <text id="lbl-k1c" class="lbl" x="156" y="166" text-anchor="middle">K1</text>
+        </g>
+        <g class="clickable dev-node" data-dev="mn">
+          <rect id="box-mn" class="comp-box" x="306" y="167" width="132" height="32" rx="16" />
+          <text id="lbl-mn" class="lbl" x="372" y="187" text-anchor="middle">MN (Máy nén)</text>
+        </g>
+
+        <!-- Rung 4: K2 -> Q_dn (Dàn nóng) || Q_dl (Dàn lạnh) || VĐT -->
+        <g class="clickable dev-node" data-dev="k2c">
+          <rect fill="transparent" x="130" y="249" width="52" height="34" rx="16" />
+          <line class="sw-open" x1="146" y1="257" x2="146" y2="275" />
+          <line class="sw-open" x1="166" y1="257" x2="166" y2="275" />
+          <line id="sym-k2c" class="sw-closed" x1="146" y1="266" x2="166" y2="266" />
+          <text id="lbl-k2c" class="lbl" x="156" y="249" text-anchor="middle">K2</text>
+        </g>
+        <g class="clickable dev-node" data-dev="q">
+          <rect id="box-q" class="comp-box" x="306" y="210" width="132" height="28" rx="14" />
+          <text id="lbl-q" class="lbl" x="372" y="228" text-anchor="middle">Q nóng (Dàn nóng)</text>
+        </g>
+        <g class="clickable dev-node" data-dev="q_dl">
+          <rect id="box-qdl" class="comp-box" x="306" y="252" width="132" height="28" rx="14" />
+          <text id="lbl-qdl" class="lbl" x="372" y="270" text-anchor="middle">Q lạnh (Dàn lạnh)</text>
+        </g>
+        <g class="clickable dev-node" data-dev="vdt">
+          <rect id="box-vdt" class="comp-box" x="306" y="294" width="132" height="28" rx="14" />
+          <text id="lbl-vdt" class="lbl" x="372" y="312" text-anchor="middle">VĐT (Van điện từ)</text>
+        </g>
+
+        <path id="lead-blk-path" class="lead-blk" d="M 250 352 L 524 150" />
+        <path id="lead-red-path" class="lead-red" d="M 310 352 L 36 50" />
+
+        <g id="pins-layer"></g>
+        <g id="probes-layer"></g>
+      </svg>
+    </div>
+
+    <div class="meter-strip">
+      <div class="card">
+        <div class="card-lbl">Vị trí 2 que đo</div>
+        <div class="card-txt" id="out-pair">Đỏ: L (Nhánh 1) | Đen: N (Nhánh 1)</div>
+      </div>
+      <div class="card">
+        <div class="card-lbl">Đồng hồ vạn năng</div>
+        <div class="meter-val is-ok" id="out-val">3.32 kΩ</div>
+        <div class="card-lbl" id="out-beep" style="margin-top:4px;margin-bottom:0;">🔇 Không kêu bíp (Có trở kháng)</div>
+      </div>
+      <div class="card" style="grid-column: span 2;">
+        <div class="card-lbl">Tự động báo tình trạng &amp; Hướng giải quyết</div>
+        <div class="card-txt" id="out-diag" style="font-weight:600;margin-bottom:4px;">Bình thường: Mạch điều khiển ĐKN thông tốt, đúng trị số.</div>
+        <div class="card-txt" id="out-fix" style="color:var(--text-muted);font-size:12.5px;">Hướng giải quyết: Đạt chuẩn thiết kế, có thể chuyển sang Cắm điện (Đo V) để chạy thử.</div>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <script>
+    const PINS = [
+      { id: 0, x: 36, y: 50, name: 'L (Nhánh 1)' },
+      { id: 1, x: 36, y: 119, name: 'L (Nhánh 2)' },
+      { id: 2, x: 36, y: 183, name: 'L (Nhánh 3)' },
+      { id: 3, x: 36, y: 266, name: 'L (Nhánh 4)' },
+      { id: 4, x: 94, y: 50, name: 'Vào DK' },
+      { id: 5, x: 130, y: 50, name: 'Ra DK' },
+      { id: 6, x: 180, y: 50, name: 'Vào K' },
+      { id: 7, x: 216, y: 50, name: 'Ra K' },
+      { id: 8, x: 306, y: 50, name: 'Vào ĐKN' },
+      { id: 9, x: 438, y: 50, name: 'Ra ĐKN' },
+      { id: 10, x: 126, y: 119, name: 'Chân 3 (3-2)' },
+      { id: 11, x: 146, y: 119, name: 'Chân 2 (3-2)' },
+      { id: 12, x: 306, y: 98, name: 'Vào Cuộn K1' },
+      { id: 13, x: 438, y: 98, name: 'Ra Cuộn K1' },
+      { id: 14, x: 306, y: 138, name: 'Vào Cuộn K2' },
+      { id: 15, x: 438, y: 138, name: 'Ra Cuộn K2' },
+      { id: 16, x: 146, y: 183, name: 'Vào K1' },
+      { id: 17, x: 166, y: 183, name: 'Ra K1' },
+      { id: 18, x: 306, y: 183, name: 'Vào MN' },
+      { id: 19, x: 438, y: 183, name: 'Ra MN' },
+      { id: 20, x: 146, y: 266, name: 'Vào K2' },
+      { id: 21, x: 166, y: 266, name: 'Ra K2' },
+      { id: 22, x: 306, y: 224, name: 'Vào Quạt dàn nóng' },
+      { id: 23, x: 438, y: 224, name: 'Ra Quạt dàn nóng' },
+      { id: 24, x: 306, y: 308, name: 'Vào VĐT' },
+      { id: 25, x: 438, y: 308, name: 'Ra VĐT' },
+      { id: 26, x: 524, y: 50, name: 'N (Nhánh 1)' },
+      { id: 27, x: 524, y: 98, name: 'N (Nhánh K1)' },
+      { id: 28, x: 524, y: 138, name: 'N (Nhánh K2)' },
+      { id: 29, x: 524, y: 183, name: 'N (Nhánh MN)' },
+      { id: 30, x: 524, y: 224, name: 'N (Nhánh Q nóng)' },
+      { id: 31, x: 524, y: 308, name: 'N (Nhánh VĐT)' },
+      { id: 32, x: 306, y: 266, name: 'Vào Quạt dàn lạnh' },
+      { id: 33, x: 438, y: 266, name: 'Ra Quạt dàn lạnh' },
+      { id: 34, x: 524, y: 266, name: 'N (Nhánh Q lạnh)' }
+    ];
+
+    const N_BUS_PINS = new Set([26, 27, 28, 29, 30, 31, 34]);
+
+    const REAL_PINS = {
+      0:  { x: 90,  y: 72 },
+      1:  { x: 90,  y: 140 },
+      2:  { x: 90,  y: 200 },
+      3:  { x: 90,  y: 266 },
+      4:  { x: 108, y: 72 },
+      5:  { x: 196, y: 72 },
+      6:  { x: 216, y: 72 },
+      7:  { x: 304, y: 72 },
+      8:  { x: 328, y: 72 },
+      9:  { x: 392, y: 162 },
+      10: { x: 328, y: 140 },
+      11: { x: 456, y: 124 },
+      12: { x: 490, y: 72 },
+      13: { x: 545, y: 138 },
+      14: { x: 490, y: 210 },
+      15: { x: 545, y: 278 },
+      16: { x: 490, y: 100 },
+      17: { x: 600, y: 84 },
+      18: { x: 650, y: 84 },
+      19: { x: 896, y: 84 },
+      20: { x: 490, y: 238 },
+      21: { x: 600, y: 224 },
+      22: { x: 650, y: 148 },
+      23: { x: 896, y: 148 },
+      24: { x: 650, y: 292 },
+      25: { x: 896, y: 292 },
+      26: { x: 392, y: 330 },
+      27: { x: 545, y: 330 },
+      28: { x: 545, y: 330 },
+      29: { x: 908, y: 84 },
+      30: { x: 908, y: 148 },
+      31: { x: 908, y: 292 },
+      32: { x: 650, y: 224 },
+      33: { x: 896, y: 224 },
+      34: { x: 908, y: 224 }
+    };
+
+    const DEVICES = {
+      dk:      { u: 4,  v: 5,  r: 0.2,  badR: 45,   isSw: true,  baseLbl: 'DK' },
+      k:       { u: 6,  v: 7,  r: 0.2,  badR: 48,   isSw: true,  baseLbl: 'K' },
+      dkn:     { u: 8,  v: 9,  r: 3320, badR: 8650, isSw: false, baseLbl: 'ĐKN (3.32kΩ)' },
+      c32:     { u: 10, v: 11, r: 0.2,  badR: 55,   isSw: true,  baseLbl: '3 - 2' },
+      k1_coil: { u: 12, v: 13, r: 2900, badR: 920,  isSw: false, baseLbl: 'Cuộn K1' },
+      k2_coil: { u: 14, v: 15, r: 2900, badR: 940,  isSw: false, baseLbl: 'Cuộn K2' },
+      k1c:     { u: 16, v: 17, r: 0.2,  badR: 42,   isSw: true,  baseLbl: 'K1' },
+      mn:      { u: 18, v: 19, r: 18.5, badR: 148,  isSw: false, baseLbl: 'MN (Máy nén)' },
+      k2c:     { u: 20, v: 21, r: 0.2,  badR: 42,   isSw: true,  baseLbl: 'K2' },
+      q:       { u: 22, v: 23, r: 180,  badR: 620,  isSw: false, baseLbl: 'Q nóng (Dàn nóng)' },
+      q_dl:    { u: 32, v: 33, r: 220,  badR: 780,  isSw: false, baseLbl: 'Q lạnh (Dàn lạnh)' },
+      vdt:     { u: 24, v: 25, r: 630,  badR: 1850, isSw: false, baseLbl: 'VĐT (Van điện từ)' }
+    };
+
+    const DEFAULT_WIRES = [
+      [0, 4], [5, 6], [7, 8], [9, 26],
+      [1, 10], [11, 12], [11, 14], [13, 27], [15, 28],
+      [2, 16], [17, 18], [19, 29],
+      [3, 20], [21, 22], [21, 32], [21, 24], [23, 30], [33, 34], [25, 31]
+    ];
+
+    let wires = DEFAULT_WIRES.map(w => [...w]);
+    let mode = 'cold';
+    let activeTool = 'draw';
+    let pendingPin = null;
+
+    let swState = { dk: true, k: true, c32: false, k1c: false, k2c: false };
+    let devFault = {};
+    let manualOff = {};
+    let eqActionMode = 'toggle';
+    let redPin = 0;
+    let blkPin = 26;
+
+    // Temperature & Hysteresis state (cut-out at tSet, stay stopped until tEnv >= tSet + 2.0)
+    let tSet = 20.0;
+    let tEnv = 25.0;
+    let thermostatLatched = true;
+    let autoTempSim = true;
+
+    function buildConductanceMatrix(isolateShortedLoads = false) {
+      const N = PINS.length;
+      const G = Array.from({ length: N }, () => Array(N).fill(0));
+      function addR(u, v, r) {
+        const g = 1 / r;
+        G[u][u] += g; G[v][v] += g;
+        G[u][v] -= g; G[v][u] -= g;
+      }
+      addR(0, 1, 0.01); addR(1, 2, 0.01); addR(2, 3, 0.01);
+      addR(26, 27, 0.01); addR(27, 28, 0.01); addR(28, 29, 0.01);
+      addR(29, 30, 0.01); addR(30, 34, 0.01); addR(34, 31, 0.01);
+      wires.forEach(([u, v]) => addR(u, v, 0.05));
+      Object.entries(DEVICES).forEach(([id, dev]) => {
+        const f = devFault[id];
+        if (f === 'broken' || f === 'open') return;
+        if (f === 'short') {
+          if (isolateShortedLoads && (!dev.isSw || id === 'dk' || id === 'k')) return;
+          addR(dev.u, dev.v, 0.1);
+          return;
+        }
+        if (f === 'degraded') {
+          if (dev.isSw) { if (swState[id]) addR(dev.u, dev.v, dev.badR); }
+          else addR(dev.u, dev.v, dev.badR);
+          return;
+        }
+        if (dev.isSw) { if (swState[id]) addR(dev.u, dev.v, dev.r); }
+        else addR(dev.u, dev.v, dev.r);
+      });
+      return G;
+    }
+
+    function solveResistanceHealthy(pinA, pinB) {
+      if (pinA === pinB) return 0;
+      const N = PINS.length;
+      const G = Array.from({ length: N }, () => Array(N).fill(0));
+      function addR(u, v, r) {
+        const g = 1 / r;
+        G[u][u] += g; G[v][v] += g;
+        G[u][v] -= g; G[v][u] -= g;
+      }
+      addR(0, 1, 0.01); addR(1, 2, 0.01); addR(2, 3, 0.01);
+      addR(26, 27, 0.01); addR(27, 28, 0.01); addR(28, 29, 0.01);
+      addR(29, 30, 0.01); addR(30, 34, 0.01); addR(34, 31, 0.01);
+      wires.forEach(([u, v]) => addR(u, v, 0.05));
+      Object.entries(DEVICES).forEach(([id, dev]) => {
+        if (dev.isSw) { if (swState[id]) addR(dev.u, dev.v, dev.r); }
+        else addR(dev.u, dev.v, dev.r);
+      });
+      for (let i = 0; i < N; i++) G[i][i] += 1e-11;
+      const I = Array(N).fill(0);
+      I[pinA] = 1; I[pinB] = -1;
+      const A = G.map((row, i) => [...row, I[i]]);
+      for (let col = 0; col < N; col++) {
+        let piv = col;
+        for (let r = col + 1; r < N; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+        [A[col], A[piv]] = [A[piv], A[col]];
+        const div = A[col][col];
+        for (let c = col; c <= N; c++) A[col][c] /= div;
+        for (let r = 0; r < N; r++) {
+          if (r !== col) {
+            const f = A[r][col];
+            for (let c = col; c <= N; c++) A[r][c] -= f * A[col][c];
+          }
+        }
+      }
+      return Math.abs(A[pinA][N] - A[pinB][N]);
+    }
+
+    function solveResistance(pinA, pinB) {
+      if (pinA === pinB) return 0;
+      const N = PINS.length;
+      const G = buildConductanceMatrix();
+      for (let i = 0; i < N; i++) G[i][i] += 1e-11;
+      const I = Array(N).fill(0);
+      I[pinA] = 1; I[pinB] = -1;
+      const A = G.map((row, i) => [...row, I[i]]);
+      for (let col = 0; col < N; col++) {
+        let piv = col;
+        for (let r = col + 1; r < N; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+        [A[col], A[piv]] = [A[piv], A[col]];
+        const div = A[col][col];
+        for (let c = col; c <= N; c++) A[col][c] /= div;
+        for (let r = 0; r < N; r++) {
+          if (r !== col) {
+            const f = A[r][col];
+            for (let c = col; c <= N; c++) A[r][c] -= f * A[col][c];
+          }
+        }
+      }
+      return Math.abs(A[pinA][N] - A[pinB][N]);
+    }
+
+    function solveResistanceIsolated(pinA, pinB) {
+      if (pinA === pinB) return 0;
+      const N = PINS.length;
+      const G = buildConductanceMatrix(true);
+      for (let i = 0; i < N; i++) G[i][i] += 1e-11;
+      const I = Array(N).fill(0);
+      I[pinA] = 1; I[pinB] = -1;
+      const A = G.map((row, i) => [...row, I[i]]);
+      for (let col = 0; col < N; col++) {
+        let piv = col;
+        for (let r = col + 1; r < N; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+        [A[col], A[piv]] = [A[piv], A[col]];
+        const div = A[col][col];
+        for (let c = col; c <= N; c++) A[col][c] /= div;
+        for (let r = 0; r < N; r++) {
+          if (r !== col) {
+            const f = A[r][col];
+            for (let c = col; c <= N; c++) A[r][c] -= f * A[col][c];
+          }
+        }
+      }
+      return Math.abs(A[pinA][N] - A[pinB][N]);
+    }
+
+    function solvePotentialsHot() {
+      const rLN = solveResistanceIsolated(0, 26);
+      if (rLN < 1.0) return { shortedLN: true, pot: Array(PINS.length).fill(0) };
+      const N = PINS.length;
+      const G = buildConductanceMatrix(true);
+      const free = [];
+      for (let i = 0; i < N; i++) if (i !== 0 && i !== 26) free.push(i);
+      const M = free.length;
+      const A = Array.from({ length: M }, () => Array(M + 1).fill(0));
+      for (let i = 0; i < M; i++) {
+        const u = free[i];
+        A[i][i] = G[u][u] + 1e-11;
+        for (let j = 0; j < M; j++) if (i !== j) A[i][j] = G[u][free[j]];
+        A[i][M] = -G[u][0] * 220;
+      }
+      for (let col = 0; col < M; col++) {
+        let piv = col;
+        for (let r = col + 1; r < M; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+        [A[col], A[piv]] = [A[piv], A[col]];
+        const div = A[col][col];
+        for (let c = col; c <= M; c++) A[col][c] /= div;
+        for (let r = 0; r < M; r++) {
+          if (r !== col) {
+            const f = A[r][col];
+            for (let c = col; c <= M; c++) A[r][c] -= f * A[col][c];
+          }
+        }
+      }
+      const pot = Array(N).fill(null);
+      pot[0] = 220; pot[26] = 0;
+      for (let i = 0; i < M; i++) if (G[free[i]][free[i]] >= 1e-9) pot[free[i]] = A[i][M];
+      return { shortedLN: false, pot };
+    }
+
+    function evaluateThermostatLatch() {
+      if (tEnv <= tSet) thermostatLatched = false;
+      else if (tEnv >= tSet + 2.0) thermostatLatched = true;
+    }
+
+    function syncThermostatAndCoils() {
+      if (mode !== 'hot') return;
+      evaluateThermostatLatch();
+      let res = solvePotentialsHot();
+      if (!res.shortedLN && !devFault.c32) {
+        if (manualOff.dkn || devFault.dkn) {
+          swState.c32 = false;
+        } else {
+          const p8 = res.pot[8], p9 = res.pot[9];
+          const dknReversed = p8 !== null && p9 !== null && p9 > 180 && p8 < 25;
+          const dknPowered = !dknReversed && p8 !== null && p9 !== null && (p8 - p9) > 180;
+          swState.c32 = dknPowered && thermostatLatched;
+        }
+      }
+      res = solvePotentialsHot();
+      if (!res.shortedLN) {
+        if (!devFault.k1c) {
+          if (manualOff.k1 || devFault.k1_coil) swState.k1c = false;
+          else {
+            const p12 = res.pot[12], p13 = res.pot[13];
+            swState.k1c = p12 !== null && p13 !== null && (p12 - p13) > 180;
+          }
+        }
+        if (!devFault.k2c) {
+          if (manualOff.k2 || devFault.k2_coil) swState.k2c = false;
+          else {
+            const p14 = res.pot[14], p15 = res.pot[15];
+            swState.k2c = p14 !== null && p15 !== null && (p14 - p15) > 180;
+          }
+        }
+      }
+    }
+
+    function formatOhm(r) {
+      if (r > 1e7) return ['OL (Hở)', 'err'];
+      if (r >= 1000) return [(r / 1000).toFixed(2) + ' kΩ', 'ok'];
+      return [r.toFixed(1) + ' Ω', 'ok'];
+    }
+
+    function updateChip(id, isClosed, prefix) {
+      const el = document.getElementById(id);
+      el.classList.toggle('is-active', isClosed);
+      el.setAttribute('aria-pressed', isClosed ? 'true' : 'false');
+      el.textContent = `${prefix}: ${isClosed ? 'Thông' : 'Hở'}`;
+    }
+
+    function renderWires(pot, shortedLN) {
+      const layer = document.getElementById('wires-layer');
+      layer.innerHTML = '';
+      wires.forEach((w, idx) => {
+        const p1 = PINS[w[0]], p2 = PINS[w[1]];
+        const mx = (p1.x + p2.x) / 2;
+        const my = (p1.y === p2.y) ? p1.y : (Math.min(p1.y, p2.y) - 10);
+        const d = (p1.y === p2.y) ? `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}` : `M ${p1.x} ${p1.y} Q ${mx} ${my} ${p2.x} ${p2.y}`;
+        const vis = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const live = (mode === 'hot') && !shortedLN && ((pot[w[0]] !== null && pot[w[0]] > 180) || (pot[w[1]] !== null && pot[w[1]] > 180));
+        let sCls;
+        if (w[0] <= 3 || w[1] <= 3) sCls = 'wire-l';
+        else if (N_BUS_PINS.has(w[0]) || N_BUS_PINS.has(w[1])) sCls = 'wire-n';
+        else sCls = live ? 'wire-y-live' : 'wire-y';
+        vis.setAttribute('class', sCls);
+        vis.setAttribute('d', d);
+
+        const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        hit.setAttribute('class', 'user-wire-hit');
+        hit.setAttribute('d', d);
+        hit.addEventListener('click', () => {
+          if (activeTool === 'erase') { wires.splice(idx, 1); updateUI(); }
+          else if (activeTool === 'red') { redPin = w[0]; updateUI(); }
+          else if (activeTool === 'black') { blkPin = w[0]; updateUI(); }
+        });
+        layer.appendChild(vis);
+        layer.appendChild(hit);
+      });
+    }
+
+
+    // Populate #w-devs-layer with static device visuals from #circuit-svg
+    (function initWiringSubpanel() {
+      const target = document.getElementById('w-devs-layer');
+      document.querySelectorAll('#circuit-svg .dev-node').forEach(node => {
+        const clone = node.cloneNode(true);
+        clone.removeAttribute('class');
+        clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        target.appendChild(clone);
+      });
+    })();
+
+    function renderWiringSubpanel(pot, shortedLN) {
+      document.getElementById('wvis-bus-l').setAttribute('class', shortedLN ? 'bus-l-short' : (mode === 'hot' ? 'bus-l-live' : 'bus-l'));
+      const wLayer = document.getElementById('w-wires-layer');
+      wLayer.innerHTML = '';
+      wires.forEach((w, idx) => {
+        const p1 = PINS[w[0]], p2 = PINS[w[1]];
+        const mx = (p1.x + p2.x) / 2;
+        const my = (p1.y === p2.y) ? p1.y : (Math.min(p1.y, p2.y) - 10);
+        const d = (p1.y === p2.y) ? `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}` : `M ${p1.x} ${p1.y} Q ${mx} ${my} ${p2.x} ${p2.y}`;
+        const vis = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const live = (mode === 'hot') && !shortedLN && ((pot[w[0]] !== null && pot[w[0]] > 180) || (pot[w[1]] !== null && pot[w[1]] > 180));
+        let sCls;
+        if (w[0] <= 3 || w[1] <= 3) sCls = 'wire-l';
+        else if (N_BUS_PINS.has(w[0]) || N_BUS_PINS.has(w[1])) sCls = 'wire-n';
+        else sCls = live ? 'wire-y-live' : 'wire-y';
+        vis.setAttribute('class', sCls);
+        vis.setAttribute('d', d);
+        const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        hit.setAttribute('class', 'user-wire-hit');
+        hit.setAttribute('d', d);
+        hit.addEventListener('click', () => {
+          if (activeTool === 'erase') { wires.splice(idx, 1); updateUI(); }
+        });
+        wLayer.appendChild(vis);
+        wLayer.appendChild(hit);
+      });
+
+      const pLayer = document.getElementById('w-pins-layer');
+      pLayer.innerHTML = '';
+      PINS.forEach(p => {
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('cx', p.x); c.setAttribute('cy', p.y);
+        c.setAttribute('r', p.id === pendingPin ? '7.5' : '5.5');
+        c.setAttribute('class', p.id === pendingPin ? 'pin-sel' : 'pin');
+        c.addEventListener('click', () => {
+          if (activeTool === 'erase') {
+            wires = wires.filter(w => w[0] !== p.id && w[1] !== p.id);
+          } else {
+            if (pendingPin === null) pendingPin = p.id;
+            else {
+              if (pendingPin !== p.id) {
+                const exists = wires.some(w => (w[0] === pendingPin && w[1] === p.id) || (w[0] === p.id && w[1] === pendingPin));
+                if (!exists) wires.push([pendingPin, p.id]);
+              }
+              pendingPin = null;
+            }
+          }
+          updateUI();
+        });
+        pLayer.appendChild(c);
+      });
+    }
+
+
+    const activeProbeDrags = new Map(); // pointerId -> { which: 'red'|'black', x, y }
+
+    function clientToSvgCoords(svgEl, clientX, clientY) {
+      const pt = svgEl.createSVGPoint();
+      pt.x = clientX; pt.y = clientY;
+      const ctm = svgEl.getScreenCTM();
+      return ctm ? pt.matrixTransform(ctm.inverse()) : { x: 0, y: 0 };
+    }
+
+    function findNearestPin(x, y, maxDist = 34) {
+      let best = null, bestD = maxDist;
+      for (const p of PINS) {
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      return best;
+    }
+
+    (function initProbeHandles() {
+      const layer = document.getElementById('probes-layer');
+      [
+        { which: 'black', id: 'probe-blk-handle', color: '#111827', stroke: '#f8fafc', sym: '−' },
+        { which: 'red',   id: 'probe-red-handle', color: '#dc2626', stroke: '#ffffff', sym: '+' }
+      ].forEach(pr => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('id', pr.id);
+        g.setAttribute('class', 'probe-handle');
+
+        const hit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        hit.setAttribute('r', '22');
+        hit.setAttribute('fill', 'transparent');
+
+        const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        ring.setAttribute('r', '10');
+        ring.setAttribute('fill', pr.color);
+        ring.setAttribute('stroke', pr.stroke);
+        ring.setAttribute('stroke-width', '2.2');
+
+        const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        txt.setAttribute('y', '3.5');
+        txt.setAttribute('text-anchor', 'middle');
+        txt.setAttribute('fill', '#ffffff');
+        txt.setAttribute('font-size', '10');
+        txt.setAttribute('font-weight', '700');
+        txt.setAttribute('pointer-events', 'none');
+        txt.textContent = pr.sym;
+
+        g.appendChild(hit);
+        g.appendChild(ring);
+        g.appendChild(txt);
+
+        g.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const svgEl = document.getElementById('circuit-svg');
+          const pt = clientToSvgCoords(svgEl, e.clientX, e.clientY);
+          activeProbeDrags.set(e.pointerId, { which: pr.which, x: pt.x, y: pt.y });
+          try { g.setPointerCapture(e.pointerId); } catch (_) {}
+          renderProbeHandles();
+        });
+
+        layer.appendChild(g);
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        const drag = activeProbeDrags.get(e.pointerId);
+        if (!drag) return;
+        e.preventDefault();
+        const svgEl = document.getElementById('circuit-svg');
+        const pt = clientToSvgCoords(svgEl, e.clientX, e.clientY);
+        drag.x = Math.max(10, Math.min(550, pt.x));
+        drag.y = Math.max(10, Math.min(345, pt.y));
+        const nearest = findNearestPin(drag.x, drag.y, 32);
+        let changed = false;
+        if (nearest) {
+          if (drag.which === 'red' && redPin !== nearest.id) { redPin = nearest.id; changed = true; }
+          if (drag.which === 'black' && blkPin !== nearest.id) { blkPin = nearest.id; changed = true; }
+        }
+        if (changed) updateUI(true);
+        else renderProbeHandles();
+      }, { passive: false });
+
+      const endDrag = (e) => {
+        if (!activeProbeDrags.has(e.pointerId)) return;
+        activeProbeDrags.delete(e.pointerId);
+        updateUI(true);
+      };
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
+    })();
+
+    function renderProbeHandles() {
+      const dragRed = [...activeProbeDrags.values()].find(d => d.which === 'red');
+      const dragBlk = [...activeProbeDrags.values()].find(d => d.which === 'black');
+      const rPos = dragRed ? { x: dragRed.x, y: dragRed.y } : PINS[redPin];
+      const bPos = dragBlk ? { x: dragBlk.x, y: dragBlk.y } : PINS[blkPin];
+
+      document.getElementById('probe-red-handle').setAttribute('transform', `translate(${rPos.x}, ${rPos.y})`);
+      document.getElementById('probe-blk-handle').setAttribute('transform', `translate(${bPos.x}, ${bPos.y})`);
+      document.getElementById('lead-red-path').setAttribute('d', `M 310 352 Q ${(310 + rPos.x)/2} 340 ${rPos.x} ${rPos.y}`);
+      document.getElementById('lead-blk-path').setAttribute('d', `M 250 352 Q ${(250 + bPos.x)/2} 340 ${bPos.x} ${bPos.y}`);
+    }
+
+    function renderPins() {
+      const layer = document.getElementById('pins-layer');
+      layer.innerHTML = '';
+      PINS.forEach(p => {
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('cx', p.x); c.setAttribute('cy', p.y);
+        c.setAttribute('r', (p.id === redPin || p.id === blkPin || p.id === pendingPin) ? '7.5' : '5.5');
+        let cls = 'pin';
+        if (p.id === pendingPin) cls = 'pin-sel';
+        else if (p.id === redPin) cls = 'pin-red';
+        else if (p.id === blkPin) cls = 'pin-blk';
+        c.setAttribute('class', cls);
+        c.addEventListener('click', () => {
+          if (activeTool === 'draw') {
+            if (pendingPin === null) pendingPin = p.id;
+            else {
+              if (pendingPin !== p.id) {
+                const exists = wires.some(w => (w[0] === pendingPin && w[1] === p.id) || (w[0] === p.id && w[1] === pendingPin));
+                if (!exists) wires.push([pendingPin, p.id]);
+              }
+              pendingPin = null;
+            }
+          } else if (activeTool === 'red') redPin = p.id;
+          else if (activeTool === 'black') blkPin = p.id;
+          else if (activeTool === 'erase') wires = wires.filter(w => w[0] !== p.id && w[1] !== p.id);
+          updateUI();
+        });
+        layer.appendChild(c);
+      });
+    }
+
+    function updateRealEquipmentBoard(hot, shortedLN, pot) {
+      document.getElementById('val-tset').textContent = `${tSet.toFixed(1)}°C`;
+      document.getElementById('val-tenv').textContent = `${tEnv.toFixed(1)}°C`;
+      document.getElementById('val-tenv').style.color = thermostatLatched ? '#f87171' : '#34d399';
+      document.getElementById('lbl-dkn-set').textContent = `ĐKN (Cài ${tSet.toFixed(0)}°C)`;
+
+      const pwrBadge = document.getElementById('board-power-badge');
+      const eqPwrBtn = document.getElementById('btn-equip-pwr');
+      eqPwrBtn.classList.toggle('is-on', hot);
+      eqPwrBtn.textContent = hot ? 'Cấp nguồn 220V: BẬT' : 'Cấp nguồn 220V: TẮT';
+      if (!hot) { pwrBadge.textContent = 'NGUỒN: ĐANG TẮT (ĐO Ω)'; pwrBadge.style.color = '#94a3b8'; }
+      else if (shortedLN) { pwrBadge.textContent = 'NGẮN MẠCH L–N (NHẢY CB)'; pwrBadge.style.color = '#f87171'; }
+      else { pwrBadge.textContent = 'NGUỒN: ĐANG BẬT 220V AC'; pwrBadge.style.color = '#34d399'; }
+
+      const isPinLive = (pin) => hot && !shortedLN && pot[pin] !== null && pot[pin] > 180;
+      const isLoadOn = (id) => hot && !shortedLN && !devFault[id] && !burned[id] && !manualOff[id] && pot[DEVICES[id].u] !== null && pot[DEVICES[id].v] !== null && Math.abs(pot[DEVICES[id].u] - pot[DEVICES[id].v]) > 180;
+
+      document.getElementById('rw-bus-l').setAttribute('class', shortedLN ? 'rw-fire' : (hot ? 'rw-l-live' : 'rw-l-off'));
+
+      // Only report faults/missing/wrong wiring when power is turned ON (hot === true)
+      const burned = {};
+      const burnMsgs = [];
+      const warnMsgs = [];
+      const missingLinks = [];
+
+      const hasEdge = (a, b) => wires.some(([u, v]) => (u === a && v === b) || (u === b && v === a));
+      const REQUIRED_LINKS = [
+        [0, 4, 'L → Vào DK'], [5, 6, 'Ra DK → Vào K'], [7, 8, 'Ra K → Vào ĐKN'], [9, 26, 'Ra ĐKN → N'],
+        [1, 10, 'L → Chân 3 (3-2)'], [11, 12, 'Chân 2 (3-2) → Cuộn K1'], [13, 27, 'Ra Cuộn K1 → N'],
+        [11, 14, 'Chân 2 (3-2) → Cuộn K2'], [15, 28, 'Ra Cuộn K2 → N'],
+        [2, 16, 'L → Vào K1'], [17, 18, 'Ra K1 → Vào MN'], [19, 29, 'Ra MN → N'],
+        [3, 20, 'L → Vào K2'], [21, 22, 'Ra K2 → Quạt dàn nóng'], [23, 30, 'Ra Quạt dàn nóng → N'],
+        [21, 32, 'Ra K2 → Quạt dàn lạnh'], [33, 34, 'Ra Quạt dàn lạnh → N'],
+        [21, 24, 'Ra K2 → VĐT'], [25, 31, 'Ra VĐT → N']
+      ];
+
+      if (hot) {
+        const adjNoLoad = Array.from({ length: PINS.length }, () => []);
+        [[0,1],[1,2],[2,3],[26,27],[27,28],[28,29],[29,30],[30,34],[34,31]].forEach(([a,b]) => {
+          adjNoLoad[a].push(b); adjNoLoad[b].push(a);
+        });
+        wires.forEach(([a, b]) => { adjNoLoad[a].push(b); adjNoLoad[b].push(a); });
+        Object.entries(DEVICES).forEach(([id, dev]) => {
+          if (dev.isSw && (swState[id] || devFault[id] === 'short') && devFault[id] !== 'broken') {
+            adjNoLoad[dev.u].push(dev.v); adjNoLoad[dev.v].push(dev.u);
+          }
+        });
+        function getReachable(startSet) {
+          const vis = new Set(startSet);
+          const q = [...startSet];
+          while (q.length) {
+            const cur = q.shift();
+            for (const nxt of adjNoLoad[cur]) {
+              if (!vis.has(nxt)) { vis.add(nxt); q.push(nxt); }
+            }
+          }
+          return vis;
+        }
+        const reachFromL = getReachable([0, 1, 2, 3]);
+        const reachFromN = getReachable([26, 27, 28, 29, 30, 31, 34]);
+        const L_INPUT_PINS = new Set([0, 1, 2, 3, 5, 7, 11, 17, 21]);
+
+        if (shortedLN) {
+          // Identify exact shorting wires or shorted devices
+          const shortWires = [];
+          for (let wi = 0; wi < wires.length; wi++) {
+            const saved = wires.splice(wi, 1)[0];
+            const rTest = solveResistance(0, 26);
+            wires.splice(wi, 0, saved);
+            if (rTest >= 1.0) shortWires.push(`${PINS[saved[0]].name} ↔ ${PINS[saved[1]].name}`);
+          }
+          const shortDevs = [];
+          Object.entries(DEVICES).forEach(([id, dev]) => {
+            if (devFault[id] === 'short') { burned[id] = 'short'; shortDevs.push(dev.baseLbl.split(' (')[0]); }
+          });
+          if (shortWires.length > 0) {
+            burnMsgs.push(`NGẮN MẠCH L–N tại dây [${shortWires.join(', ')}] → Nhảy CB!`);
+          } else if (shortDevs.length > 0) {
+            burnMsgs.push(`NGẮN MẠCH L–N do chập thiết bị [${shortDevs.join(', ')}] → Nhảy CB!`);
+          } else {
+            burnMsgs.push('NGẮN MẠCH L–N: Có vòng dây nối tắt trực tiếp L sang N → Nhảy CB!');
+          }
+        } else {
+          Object.entries(DEVICES).forEach(([id, dev]) => {
+            if (id === 'dk' || id === 'k') {
+              if (devFault[id] === 'short') {
+                burned[id] = 'short';
+                burnMsgs.push(`CHẬP / CHÁY ${dev.baseLbl} → Mất nguồn cấp cho ĐKN (3–2 mở)!`);
+              }
+              return;
+            }
+            if (dev.isSw) return;
+            if (devFault[id] === 'short') {
+              const pu = pot[dev.u], pv = pot[dev.v];
+              if (pu !== null && pv !== null && Math.abs(pu - pv) > 180) {
+                const shortName = dev.baseLbl.split(' (')[0];
+                burned[id] = 'short';
+                burnMsgs.push(`CHẬP / CHÁY ${shortName} (Các thiết bị khác vẫn chạy bình thường)`);
+              }
+              return;
+            }
+            if (devFault[id]) return;
+            const uToN = reachFromN.has(dev.u);
+            const vToL = reachFromL.has(dev.v) || wires.some(([a,b]) => (a === dev.v && L_INPUT_PINS.has(b)) || (b === dev.v && L_INPUT_PINS.has(a)));
+            const liveRev = pot[dev.v] !== null && pot[dev.u] !== null && pot[dev.v] > 180 && pot[dev.u] < 25;
+            const liveBothL = pot[dev.v] !== null && pot[dev.u] !== null && pot[dev.v] > 180 && pot[dev.u] > 180;
+            if (uToN || vToL || liveRev || liveBothL) {
+              const shortName = dev.baseLbl.split(' (')[0];
+              burned[id] = 'reverse';
+              burnMsgs.push(`CHÁY ${shortName}: Đấu ngược dây L (220V) vào cực N hoặc ngược cực!`);
+            }
+          });
+        }
+
+
+      }
+
+      const alertEl = document.getElementById('equip-alert');
+      if (!hot) {
+        alertEl.className = 'equip-alert';
+        alertEl.textContent = '';
+      } else if (burnMsgs.length > 0) {
+        alertEl.className = 'equip-alert is-visible';
+        alertEl.textContent = '🔥 ' + burnMsgs.concat(warnMsgs).join(' | ');
+      } else if (warnMsgs.length > 0) {
+        alertEl.className = 'equip-alert is-warn';
+        alertEl.textContent = '⚠️ ' + warnMsgs.join(' | ');
+      } else {
+        alertEl.className = 'equip-alert';
+        alertEl.textContent = '';
+      }
+
+      // Render user wires dynamically on the Realistic Equipment Board (#real-wires-layer)
+      const rLayer = document.getElementById('real-wires-layer');
+      rLayer.innerHTML = '';
+      wires.forEach(([u, v]) => {
+        const a = REAL_PINS[u], b = REAL_PINS[v];
+        if (!a || !b) return;
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const key = u < v ? `${u}-${v}` : `${v}-${u}`;
+        const CHANNEL_PATHS = {
+          '1-10':  `M 90 140 L 98 140 L 98 154 L 316 154 L 316 140 L 328 140`,
+          '2-16':  `M 90 200 L 98 200 L 98 294 L 468 294 L 468 100 L 490 100`,
+          '3-20':  `M 90 266 L 98 266 L 98 306 L 478 306 L 478 238 L 490 238`,
+          '11-12': `M 456 124 L 465 124 L 465 72 L 490 72`,
+          '11-14': `M 456 124 L 465 124 L 465 210 L 490 210`,
+          '13-27': `M 545 138 L 545 154 L 614 154 L 614 330 L 545 330`,
+          '21-22': `M 600 224 L 628 224 L 628 148 L 650 148`,
+          '21-24': `M 600 224 L 628 224 L 628 292 L 650 292`
+        };
+        let d = CHANNEL_PATHS[key];
+        if (!d) {
+          if (a.x === b.x || a.y === b.y) {
+            d = `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
+          } else {
+            const ductY = 316;
+            d = `M ${a.x} ${a.y} L ${a.x} ${ductY} L ${b.x} ${ductY} L ${b.x} ${b.y}`;
+          }
+        }
+        const isFireWire = hot && (shortedLN || (pot[u] !== null && pot[v] !== null && ((pot[u] > 180 && pot[v] < 25 && u <= 3 && N_BUS_PINS.has(v)) || (pot[v] > 180 && pot[u] < 25 && v <= 3 && N_BUS_PINS.has(u)))));
+        const live = hot && !shortedLN && ((pot[u] !== null && pot[u] > 180) || (pot[v] !== null && pot[v] > 180));
+        let wCls;
+        if (isFireWire) wCls = 'rw-fire';
+        else if (u <= 3 || v <= 3) wCls = live ? 'rw-l-live' : 'rw-l-off';
+        else if (N_BUS_PINS.has(u) || N_BUS_PINS.has(v)) wCls = 'rw-n';
+        else wCls = live ? 'rw-y-live' : 'rw-y-off';
+        p.setAttribute('class', wCls);
+        p.setAttribute('d', d);
+        rLayer.appendChild(p);
+      });
+
+      document.getElementById('rc-pwr').setAttribute('class', shortedLN ? 'rcard-err' : (hot ? 'rcard-on' : 'rcard'));
+      document.getElementById('vis-mcb-bar').setAttribute('fill', hot && !shortedLN ? '#10b981' : '#ef4444');
+
+      document.getElementById('rc-dk').setAttribute('class', burned.dk ? 'rcard-fire' : (devFault.dk ? 'rcard-err' : (swState.dk ? 'rcard-on' : 'rcard')));
+      document.getElementById('vis-estop').setAttribute('r', (swState.dk && devFault.dk !== 'broken') ? '15' : '11');
+      document.getElementById('sub-dk').textContent = devFault.dk ? (devFault.dk === 'short' ? 'Lỗi: Chập' : 'Lỗi: Hư') : (swState.dk ? 'NC: Đang thông' : 'Đang nhấn (Ngắt)');
+
+      document.getElementById('rc-k').setAttribute('class', burned.k ? 'rcard-fire' : (devFault.k ? 'rcard-err' : (swState.k ? 'rcard-on' : 'rcard')));
+      document.getElementById('vis-k-rect').setAttribute('fill', swState.k ? '#16a34a' : '#64748b');
+      document.getElementById('vis-k-rect').setAttribute('y', swState.k ? '53' : '70');
+      document.getElementById('vis-k-txt').setAttribute('y', swState.k ? '67' : '84');
+      document.getElementById('vis-k-txt').textContent = swState.k ? 'ON' : 'OFF';
+      document.getElementById('sub-k').textContent = devFault.k ? (devFault.k === 'short' ? 'Lỗi: Chập' : 'Lỗi: Hư') : (swState.k ? 'Đang bật' : 'Đang tắt');
+
+      const dknOn = isLoadOn('dkn');
+      document.getElementById('rc-dkn').setAttribute('class', burned.dkn ? 'rcard-fire' : ((devFault.dkn || devFault.c32) ? 'rcard-err' : (dknOn ? 'rcard-on' : 'rcard')));
+      const led = document.getElementById('vis-dkn-led');
+      led.setAttribute('class', dknOn ? 'rled-on' : 'rled');
+      led.textContent = burned.dkn ? 'CHÁY!' : (manualOff.dkn ? 'OFF' : (devFault.dkn ? 'ERR' : (dknOn ? `${tEnv.toFixed(1)}°C` : '- - . -')));
+      document.getElementById('vis-dkn-led-cool').setAttribute('fill', (dknOn && swState.c32) ? '#38bdf8' : '#334155');
+      document.getElementById('vis-32-pill').setAttribute('fill', swState.c32 ? '#059669' : '#334155');
+      document.getElementById('vis-32-txt').textContent = devFault.c32 ? `3–2: ${devFault.c32 === 'short' ? 'CHẬP' : 'HƯ'}` : `3–2: ${swState.c32 ? 'THÔNG' : 'HỞ'}`;
+
+      const k1CoilOn = isLoadOn('k1_coil'), k2CoilOn = isLoadOn('k2_coil');
+      document.getElementById('rc-k1').setAttribute('class', burned.k1_coil ? 'rcard-fire' : ((devFault.k1_coil || devFault.k1c) ? 'rcard-err' : (swState.k1c ? 'rcard-on' : 'rcard')));
+      document.getElementById('vis-k1-box').setAttribute('fill', burned.k1_coil ? '#dc2626' : (swState.k1c ? '#16a34a' : '#475569'));
+      document.getElementById('vis-k1-txt').textContent = burned.k1_coil ? 'CHÁY!' : (manualOff.k1 ? 'ĐÃ TẮT' : (devFault.k1c ? (devFault.k1c === 'short' ? 'CHẬP' : 'HƯ') : (swState.k1c ? 'HÚT (THÔNG)' : 'HỞ')));
+      document.getElementById('sub-k1-coil').textContent = burned.k1_coil ? '🔥 Chập/Cháy cuộn' : (devFault.k1_coil ? `Lỗi: ${devFault.k1_coil === 'short' ? 'Chập' : 'Hư'}` : `Cuộn: ${k1CoilOn ? 'Có điện' : 'Mất'}`);
+
+      document.getElementById('rc-k2').setAttribute('class', burned.k2_coil ? 'rcard-fire' : ((devFault.k2_coil || devFault.k2c) ? 'rcard-err' : (swState.k2c ? 'rcard-on' : 'rcard')));
+      document.getElementById('vis-k2-box').setAttribute('fill', burned.k2_coil ? '#dc2626' : (swState.k2c ? '#16a34a' : '#475569'));
+      document.getElementById('vis-k2-txt').textContent = burned.k2_coil ? 'CHÁY!' : (manualOff.k2 ? 'ĐÃ TẮT' : (devFault.k2c ? (devFault.k2c === 'short' ? 'CHẬP' : 'HƯ') : (swState.k2c ? 'HÚT (THÔNG)' : 'HỞ')));
+      document.getElementById('sub-k2-coil').textContent = burned.k2_coil ? '🔥 Chập/Cháy cuộn' : (devFault.k2_coil ? `Lỗi: ${devFault.k2_coil === 'short' ? 'Chập' : 'Hư'}` : `Cuộn: ${k2CoilOn ? 'Có điện' : 'Mất'}`);
+
+      const mnOn = isLoadOn('mn'), qOn = isLoadOn('q'), qdlOn = isLoadOn('q_dl'), vdtOn = isLoadOn('vdt');
+      // Detect wrong bypass wiring when power is ON
+      if (hot && !shortedLN) {
+        const bypassList = [];
+        if (dknOn && (!swState.dk || !swState.k)) bypassList.push('DK/K');
+        if ((k1CoilOn || k2CoilOn) && !swState.c32) bypassList.push('3–2');
+        if (mnOn && !swState.k1c) bypassList.push('K1');
+        if ((qOn || qdlOn || vdtOn) && !swState.k2c) bypassList.push('K2');
+        if (bypassList.length > 0) {
+          warnMsgs.push(`Đấu sai mạch: Cấp điện trực tiếp bỏ qua ${bypassList.join(', ')}`);
+          alertEl.className = burnMsgs.length > 0 ? 'equip-alert is-visible' : 'equip-alert is-warn';
+          alertEl.textContent = (burnMsgs.length > 0 ? '🔥 ' : '⚠️ ') + burnMsgs.concat(warnMsgs).join(' | ');
+        }
+      }
+
+      const isCooling = mnOn && (qOn || qdlOn);
+      const anyLoadOn = mnOn || qOn || qdlOn || vdtOn;
+      const hasBurn = Object.keys(burned).length > 0;
+      const coolEl = document.getElementById('cool-status');
+      if (!hot) {
+        coolEl.className = 'cool-badge is-off';
+        coolEl.style = '';
+        coolEl.textContent = 'CHƯA CẤP ĐIỆN';
+      } else if (shortedLN) {
+        coolEl.className = 'cool-badge is-off';
+        coolEl.style.background = '#991b1b'; coolEl.style.color = '#fecaca';
+        coolEl.textContent = '⚡ NGẮN MẠCH L–N (NHẢY CB)';
+      } else if (isCooling) {
+        coolEl.className = 'cool-badge is-cooling';
+        coolEl.style = '';
+        coolEl.textContent = hasBurn ? '🔥 CÓ THIẾT BỊ CHÁY – CÁC TẢI KHÁC VẪN CHẠY' : ('ĐANG LÀM LẠNH (Hạ về ' + tSet.toFixed(0) + '°C)');
+      } else if (anyLoadOn) {
+        coolEl.className = 'cool-badge is-cooling';
+        coolEl.style = '';
+        coolEl.textContent = hasBurn ? '🔥 CÓ THIẾT BỊ CHÁY – TẢI KHÁC VẪN CHẠY' : 'ĐANG CHẠY TẢI ĐÃ ĐẤU';
+      } else if (hasBurn) {
+        coolEl.className = 'cool-badge is-off';
+        coolEl.style.background = '#991b1b'; coolEl.style.color = '#fecaca';
+        coolEl.textContent = '🔥 CHÁY / CHẬP THIẾT BỊ';
+      } else if (false) {
+        coolEl.className = 'cool-badge is-cooling';
+        coolEl.style = '';
+        coolEl.textContent = 'ĐANG LÀM LẠNH (Hạ về ' + tSet.toFixed(0) + '°C)';
+      } else if (anyLoadOn) {
+        coolEl.className = 'cool-badge is-cooling';
+        coolEl.style = '';
+        coolEl.textContent = 'ĐANG CHẠY TẢI ĐÃ ĐẤU';
+      } else {
+        coolEl.className = 'cool-badge is-idle';
+        coolEl.style = '';
+        coolEl.textContent = dknOn && !thermostatLatched
+          ? `ĐỦ LẠNH (${tEnv.toFixed(1)}°C) – DỪNG HẲN (Chờ ≥ ${(tSet + 2).toFixed(0)}°C)`
+          : 'KHÔNG LÀM LẠNH (Ngắt)';
+      }
+
+      document.getElementById('rc-mn').setAttribute('class', burned.mn ? 'rcard-fire' : (devFault.mn ? 'rcard-err' : (mnOn ? 'rcard-cool' : 'rcard')));
+      document.getElementById('icon-comp').classList.toggle('is-running', mnOn);
+      document.getElementById('led-mn').setAttribute('fill', mnOn ? '#34d399' : '#475569');
+      document.getElementById('txt-mn').textContent = burned.mn ? '🔥 CHÁY (Ngược L–N)' : (manualOff.mn ? 'Đã tắt (Bấm để bật)' : (devFault.mn ? (devFault.mn === 'short' ? 'Chập cuộn' : 'Hư/Đứt') : (mnOn ? 'Đang chạy (Nén gas)' : 'Đang dừng')));
+
+            // Temperature-driven frost & heat intensity
+      const coldLevel = Math.max(0, Math.min(1, (18 - tEnv) / 18)); // 0 at >=18°C, 1 at <=0°C
+      const heatIntensity = qOn ? (0.35 + 0.65 * Math.max(0, Math.min(1, (25 - tSet) / 25))) : 0;
+
+      document.getElementById('rc-q').setAttribute('class', burned.q ? 'rcard-fire' : (devFault.q ? 'rcard-err' : (qOn ? 'rcard-cool' : 'rcard')));
+      document.getElementById('icon-fan-hot').classList.toggle('is-running', qOn);
+      document.getElementById('air-hot').classList.toggle('is-running', qOn);
+      document.getElementById('heat-glow').setAttribute('opacity', heatIntensity.toFixed(2));
+      document.getElementById('txt-q').textContent = burned.q ? '🔥 CHÁY (Ngược L–N)' : (manualOff.q ? 'Đã tắt (Bấm để bật)' : (devFault.q ? (devFault.q === 'short' ? 'Chập cuộn' : 'Hư/Đứt') : (qOn ? (tSet <= 5 ? 'Thổi gió nóng mạnh' : 'Đang thổi gió nóng') : 'Đang dừng')));
+
+      document.getElementById('rc-qdl').setAttribute('class', burned.q_dl ? 'rcard-fire' : (devFault.q_dl ? 'rcard-err' : (qdlOn ? 'rcard-cool' : 'rcard')));
+      document.getElementById('icon-fan-cold').classList.toggle('is-running', qdlOn);
+      document.getElementById('air-cold').classList.toggle('is-running', qdlOn);
+
+      const frostLayer = document.getElementById('frost-layer');
+      const frostFreeze = document.getElementById('frost-freeze');
+      const frostFlakes = document.getElementById('frost-flakes');
+      if (qdlOn) {
+        const frostOp = Math.max(0.25, coldLevel);
+        frostLayer.setAttribute('opacity', frostOp.toFixed(2));
+        frostFlakes.setAttribute('opacity', tEnv <= 10 ? '1' : '0.35');
+        frostFreeze.setAttribute('opacity', tEnv <= 0 ? '0.45' : (tEnv <= 4 ? '0.2' : '0'));
+      } else {
+        frostLayer.setAttribute('opacity', '0');
+      }
+
+      let qdlStatus = 'Đang dừng';
+      if (burned.q_dl) qdlStatus = '🔥 CHÁY (Ngược L–N)';
+      else if (manualOff.q_dl) qdlStatus = 'Đã tắt (Bấm để bật)';
+      else if (devFault.q_dl) qdlStatus = devFault.q_dl === 'short' ? 'Chập cuộn' : 'Hư/Đứt';
+      else if (qdlOn) {
+        if (tEnv <= 0) qdlStatus = 'ĐÓNG BĂNG / TUYẾT DÀY';
+        else if (tEnv <= 5) qdlStatus = 'Thổi sương lạnh – Đóng tuyết';
+        else if (tEnv <= 12) qdlStatus = 'Thổi sương lạnh – Bám tuyết nhẹ';
+        else qdlStatus = 'Đang thổi sương lạnh';
+      }
+      document.getElementById('txt-qdl').textContent = qdlStatus;
+
+      document.getElementById('rc-vdt').setAttribute('class', burned.vdt ? 'rcard-fire' : (devFault.vdt ? 'rcard-err' : (vdtOn ? 'rcard-cool' : 'rcard')));
+      document.getElementById('led-vdt').setAttribute('fill', vdtOn ? '#38bdf8' : '#475569');
+
+      // Render Fire & Black Smoke FX on burned or shorted devices
+      const fxLayer = document.getElementById('real-fx-layer');
+      fxLayer.innerHTML = '';
+      const FX_POS = {
+        pwr: [49, 64], dk: [152, 62], k: [260, 62], dkn: [392, 64],
+        k1_coil: [545, 76], k1c: [545, 76], k2_coil: [545, 216], k2c: [545, 216],
+        mn: [686, 56], q: [692, 134], q_dl: [692, 212], vdt: [692, 280]
+      };
+      const fxTargets = new Set(Object.keys(burned));
+      if (hot && shortedLN && fxTargets.size === 0) fxTargets.add('pwr');
+      fxTargets.forEach(id => {
+        const pos = FX_POS[id];
+        if (!pos) return;
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('transform', `translate(${pos[0]}, ${pos[1]})`);
+        g.innerHTML = `
+          <circle class="smoke-1" fill="#0f172a" cx="-6" cy="-12" r="9" />
+          <circle class="smoke-2" fill="#1e293b" cx="7" cy="-16" r="11" />
+          <circle class="smoke-3" fill="#020617" cx="0" cy="-22" r="12" />
+          <g class="flame-core">
+            <path fill="#ef4444" d="M -13 6 C -16 -8, -4 -18, 0 -24 C 5 -16, 15 -7, 13 6 Z" />
+            <path fill="#f97316" d="M -9 6 C -10 -4, -3 -12, 0 -17 C 4 -11, 10 -3, 9 6 Z" />
+            <path fill="#fde047" d="M -4 6 C -5 0, -1 -6, 0 -10 C 2 -6, 5 0, 4 6 Z" />
+          </g>
+        `;
+        fxLayer.appendChild(g);
+      });
+
+      document.getElementById('txt-vdt').textContent = burned.vdt ? '🔥 CHÁY (Ngược L–N)' : (manualOff.vdt ? 'Đã tắt (Bấm để bật)' : (devFault.vdt ? (devFault.vdt === 'short' ? 'Chập cuộn' : 'Hư/Đứt') : (vdtOn ? 'Đang mở cấp gas' : 'Đang đóng')));
+    }
+
+    function updateDeviceVisuals(hot, shortedLN, pot) {
+      [
+        ['dk', 'sym-dk', 'lbl-dk', '50', '40'],
+        ['k',  'sym-k',  'lbl-k',  '50', '40'],
+        ['c32','sym-32', 'lbl-32', null, null],
+        ['k1c','sym-k1c','lbl-k1c',null, null],
+        ['k2c','sym-k2c','lbl-k2c',null, null]
+      ].forEach(([id, symId, lblId, yClosed, yOpen]) => {
+        const f = devFault[id], sym = document.getElementById(symId), lbl = document.getElementById(lblId), dev = DEVICES[id];
+        if (f === 'short') {
+          sym.style.display = 'inline'; sym.setAttribute('class', 'sw-fault');
+          if (yClosed) sym.setAttribute('y2', yClosed);
+          lbl.setAttribute('class', 'lbl-err'); lbl.textContent = `${dev.baseLbl} (Chập)`;
+        } else if (f === 'broken' || f === 'open') {
+          sym.style.display = yOpen ? 'inline' : 'none'; sym.setAttribute('class', 'sw-fault');
+          if (yOpen) sym.setAttribute('y2', yOpen);
+          lbl.setAttribute('class', 'lbl-err'); lbl.textContent = `${dev.baseLbl} (Đứt)`;
+        } else if (f === 'degraded') {
+          sym.style.display = (yOpen || swState[id]) ? 'inline' : 'none'; sym.setAttribute('class', 'sw-fault');
+          if (yClosed) sym.setAttribute('y2', swState[id] ? yClosed : yOpen);
+          lbl.setAttribute('class', 'lbl-err'); lbl.textContent = `${dev.baseLbl} (Hư/Oxy hóa)`;
+        } else {
+          const closed = swState[id];
+          sym.style.display = (yOpen || closed) ? 'inline' : 'none';
+          sym.setAttribute('class', closed ? 'sw-closed' : 'sw-open');
+          if (yClosed) sym.setAttribute('y2', closed ? yClosed : yOpen);
+          lbl.setAttribute('class', id === 'c32' ? 'lbl-sm' : 'lbl'); lbl.textContent = dev.baseLbl;
+        }
+      });
+
+      [
+        ['dkn', 'box-dkn', 'lbl-dkn'], ['k1_coil', 'box-k1', 'lbl-k1'], ['k2_coil', 'box-k2', 'lbl-k2'],
+        ['mn', 'box-mn', 'lbl-mn'], ['q', 'box-q', 'lbl-q'], ['q_dl', 'box-qdl', 'lbl-qdl'], ['vdt', 'box-vdt', 'lbl-vdt']
+      ].forEach(([id, boxId, lblId]) => {
+        const dev = DEVICES[id], f = devFault[id], box = document.getElementById(boxId), lbl = document.getElementById(lblId);
+        const active = hot && !shortedLN && !f && pot[dev.u] !== null && pot[dev.v] !== null && Math.abs(pot[dev.u] - pot[dev.v]) > 180;
+        if (f === 'short') { box.setAttribute('class', 'comp-err'); lbl.textContent = `${dev.baseLbl.split(' (')[0]} (Chập)`; }
+        else if (f === 'broken' || f === 'open') { box.setAttribute('class', 'comp-err'); lbl.textContent = `${dev.baseLbl.split(' (')[0]} (Đứt/Hở)`; }
+        else if (f === 'degraded') { box.setAttribute('class', 'comp-err'); lbl.textContent = `${dev.baseLbl.split(' (')[0]} (Hư/Lệch Ω)`; }
+        else { box.setAttribute('class', shortedLN ? 'comp-err' : (active ? 'comp-on' : 'comp-box')); lbl.textContent = dev.baseLbl; }
+      });
+    }
+
+    function updateUI(skipAutoSync = false) {
+      if (!skipAutoSync && mode === 'hot') {
+        syncThermostatAndCoils();
+      }
+      const hot = mode === 'hot';
+      const hotRes = hot ? solvePotentialsHot() : null;
+      const pot = hotRes ? hotRes.pot : null;
+      const shortedLN = hotRes ? hotRes.shortedLN : false;
+
+      updateChip('chip-dk', swState.dk, 'DK');
+      updateChip('chip-k', swState.k, 'K');
+      updateChip('chip-32', swState.c32, '3-2');
+      updateChip('chip-k1', swState.k1c, 'K1');
+      updateChip('chip-k2', swState.k2c, 'K2');
+
+      document.getElementById('vis-bus-l').setAttribute('class', shortedLN ? 'bus-l-short' : (hot ? 'bus-l-live' : 'bus-l'));
+      updateRealEquipmentBoard(hot, shortedLN, pot);
+      updateDeviceVisuals(hot, shortedLN, pot);
+      renderWires(pot, shortedLN);
+      renderPins();
+      renderProbeHandles();
+      renderWiringSubpanel(pot, shortedLN);
+
+      const rp = PINS[redPin], bp = PINS[blkPin];
+      document.getElementById('lead-red-path').setAttribute('d', `M 310 352 Q ${(310 + rp.x)/2} 340 ${rp.x} ${rp.y}`);
+      document.getElementById('lead-blk-path').setAttribute('d', `M 250 352 Q ${(250 + bp.x)/2} 340 ${bp.x} ${bp.y}`);
+      document.getElementById('out-pair').textContent = `Đỏ: ${rp.name} | Đen: ${bp.name}`;
+
+      const valEl = document.getElementById('out-val');
+      const diagEl = document.getElementById('out-diag');
+      const fixEl = document.getElementById('out-fix');
+      const beepEl = document.getElementById('out-beep');
+      const matchedDevEntry = Object.entries(DEVICES).find(([, d]) => (d.u === redPin && d.v === blkPin) || (d.u === blkPin && d.v === redPin));
+
+      if (!hot) {
+        const r = solveResistance(redPin, blkPin);
+        const rHealthy = solveResistanceHealthy(redPin, blkPin);
+        const [txt, st] = formatOhm(r);
+        const [stdHealthyTxt] = formatOhm(rHealthy);
+        const isLNShort = (redPin <= 3 && N_BUS_PINS.has(blkPin)) || (blkPin <= 3 && N_BUS_PINS.has(redPin));
+        const isShortPair = (redPin !== blkPin) && r < 1.2 && (
+          isLNShort ||
+          (matchedDevEntry && devFault[matchedDevEntry[0]] === 'short') ||
+          rHealthy > 5.0
+        );
+        const isOpenPair = r > 1e7;
+        const isDegradedPair = !isOpenPair && !isShortPair && (
+          (matchedDevEntry && devFault[matchedDevEntry[0]] === 'degraded') ||
+          (rHealthy < 1e7 && Math.abs(r - rHealthy) / Math.max(rHealthy, 1) > 0.25)
+        );
+
+        valEl.textContent = isOpenPair ? 'OL (∞)' : txt;
+        valEl.className = 'meter-val ' + ((st === 'err' || isShortPair || isDegradedPair) ? 'is-err' : 'is-ok');
+
+        if (isOpenPair) {
+          beepEl.textContent = '🔇 Không kêu "bíp" (Hở mạch)';
+          beepEl.style.color = 'var(--error)';
+        } else if (isShortPair) {
+          beepEl.textContent = '🔊 Kêu "BÍP" liên tục! (Chập gần 0 Ω)';
+          beepEl.style.color = 'var(--error)';
+        } else if (r < 30) {
+          beepEl.textContent = '🔊 Kêu "BÍP" (Thông mạch / Điện trở thấp)';
+          beepEl.style.color = 'var(--positive)';
+        } else {
+          beepEl.textContent = isDegradedPair ? '⚠️ Lệch xa chuẩn thiết kế!' : '🔇 Không kêu bíp (Có trở kháng tải)';
+          beepEl.style.color = isDegradedPair ? 'var(--error)' : 'var(--text-muted)';
+        }
+
+        if (redPin === blkPin) {
+          diagEl.textContent = 'Hai que đo đang đặt cùng một chân (0.0 Ω).';
+          fixEl.textContent = 'Hướng giải quyết: Di chuyển Que Đỏ và Que Đen sang 2 chân khác nhau để đo.';
+        } else if (isShortPair) {
+          diagEl.textContent = '🔴 TÌNH TRẠNG: BỊ CHẬP (Ngắn mạch) — Điện trở gần 0 Ω và kêu "bíp" liên tục dù không phải tải thuần trở.';
+          fixEl.textContent = 'Hướng giải quyết: Không cấp nguồn! Tách rời từng nhánh dây để cô lập điểm chạm chập (pha L–N hoặc 2 cực thiết bị), kiểm tra dây trầy vỏ/cháy dính hoặc thay thiết bị bị chập vòng.';
+        } else if (isOpenPair) {
+          diagEl.textContent = '🔴 TÌNH TRẠNG: BỊ ĐỨT (Hở mạch) — Đo thông mạch không kêu "bíp", điện trở vô cùng (OL / 1).';
+          fixEl.textContent = 'Hướng giải quyết: Kiểm tra dây đứt ngầm, siết lại jack/cầu đấu bị lỏng, kiểm tra cầu chì hoặc đóng lại tiếp điểm đang hở (nếu cuộn dây bị đứt cần thay mới).';
+        } else if (isDegradedPair) {
+          const stdTxt = matchedDevEntry ? formatOhm(matchedDevEntry[1].r)[0] : stdHealthyTxt;
+          diagEl.textContent = `🟠 TÌNH TRẠNG: BỊ HƯ (Suy giảm / Sai thông số) — Đo được ${txt} lệch xa chuẩn thiết kế (${stdTxt}).`;
+          fixEl.textContent = 'Hướng giải quyết: Vệ sinh tiếp điểm bị oxy hóa/ẩm mốc, kiểm tra thêm điện trở cách điện (rò ra vỏ/đất) và thay thế linh kiện/cuộn dây đã già hóa sai trị số.';
+        } else if (matchedDevEntry) {
+          const [stdTxt] = formatOhm(matchedDevEntry[1].r);
+          diagEl.textContent = `🟢 BÌNH THƯỜNG: ${matchedDevEntry[1].baseLbl.split(' (')[0]} đạt đúng trị số chuẩn (${stdTxt}).`;
+          fixEl.textContent = 'Hướng giải quyết: Thiết bị tốt, tiếp tục đo kiểm tra các nhánh khác hoặc bật Cắm điện (Đo V) để thử tải.';
+        } else if (Math.abs(r - 3320) < 10) {
+          diagEl.textContent = '🟢 BÌNH THƯỜNG: Đo được 3.32 kΩ (đúng trị số chuẩn cuộn ĐKN).';
+          fixEl.textContent = 'Hướng giải quyết: Mạch điều khiển ĐKN thông tốt, sẵn sàng cấp nguồn kiểm tra.';
+        } else {
+          diagEl.textContent = '🟢 BÌNH THƯỜNG: Mạch thông qua các nhánh đang nối.';
+          fixEl.textContent = 'Hướng giải quyết: Trị số ổn định; nếu muốn đo riêng từng thiết bị hãy đặt 2 que vào đúng 2 đầu của thiết bị đó.';
+        }
+      } else {
+        beepEl.textContent = '⚡ Đang đo điện áp AC (Chế độ cắm điện)';
+        beepEl.style.color = 'var(--text-muted)';
+        if (shortedLN) {
+          valEl.textContent = 'NGẮN MẠCH'; valEl.className = 'meter-val is-err';
+          diagEl.textContent = '🔴 TÌNH TRẠNG: BỊ CHẬP (Ngắn mạch L–N) — Dòng ngắn mạch tăng vọt dễ nhảy CB/aptomat và có mùi khét.';
+          fixEl.textContent = 'Hướng giải quyết: Ngắt CB nguồn ngay, chuyển sang Tắt nguồn (Đo Ω) để dò cặp chân đang kêu "bíp" ~0 Ω và gỡ dây chập.';
+        } else {
+          const vA = pot[redPin], vB = pot[blkPin];
+          if (vA === null || vB === null) {
+            valEl.textContent = '0 V'; valEl.className = 'meter-val is-err';
+            diagEl.textContent = '🔴 TÌNH TRẠNG: BỊ ĐỨT / HỞ MẠCH — Chân đo mất điện áp hoàn toàn.';
+            fixEl.textContent = 'Hướng giải quyết: Kiểm tra công tắc/tiếp điểm phía trước có đang hở không, hoặc chuyển sang Đo Ω tìm đoạn dây đứt ngầm / cầu đấu lỏng.';
+          } else {
+            const dv = Math.round(Math.abs(vA - vB));
+            valEl.textContent = `${dv} V`; valEl.className = 'meter-val is-ok';
+            if (dv > 180) {
+              diagEl.textContent = '🟢 BÌNH THƯỜNG: Có đủ điện áp 220 V AC giữa hai chân đo.';
+              fixEl.textContent = 'Hướng giải quyết: Nguồn cấp tốt; nếu tải vẫn không chạy hãy kiểm tra xem thiết bị đó có bị hư/lệch thông số không.';
+            } else {
+              diagEl.textContent = '🟡 CHÊNH ÁP 0 V: Hai chân đang cùng điện thế hoặc thiết bị trước đang ngắt.';
+              fixEl.textContent = 'Hướng giải quyết: Kiểm tra lại trạng thái đóng/mở của DK, K, 3–2, K1, K2 hoặc đo nguội (Ω) từng đoạn.';
+            }
+          }
+        }
+      }
+    }
+
+    // Only cool down while running; when cold enough (<= tSet), STOP and STAY STOPPED until user raises tEnv >= tSet + 2.0
+    setInterval(() => {
+      if (!autoTempSim || mode !== 'hot') return;
+      const res = solvePotentialsHot();
+      if (res.shortedLN) return;
+      const isLoadOn = (id) => !devFault[id] && res.pot[DEVICES[id].u] !== null && res.pot[DEVICES[id].v] !== null && Math.abs(res.pot[DEVICES[id].u] - res.pot[DEVICES[id].v]) > 180;
+      const cooling = isLoadOn('mn') && (isLoadOn('q') || isLoadOn('q_dl'));
+      if (cooling && tEnv > tSet) {
+        tEnv = Math.max(tSet, +(tEnv - 0.5).toFixed(1));
+        updateUI();
+      }
+    }, 900);
+
+    function setTool(tool) {
+      activeTool = tool; pendingPin = null;
+      document.querySelectorAll('[data-tool]').forEach(c => {
+        const active = c.dataset.tool === tool;
+        c.classList.toggle('is-active', active);
+        c.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      const hints = {
+        draw: 'Chế độ Vẽ dây: Bấm vào chân thứ nhất rồi bấm chân thứ hai để nối dây.',
+        erase: 'Chế độ Xóa dây: Bấm trực tiếp vào sợi dây (hoặc vào chân linh kiện) để xóa.',
+        red: 'Chế độ Đặt Que Đỏ: Bấm vào chân hoặc kéo trực tiếp đầu Que Đỏ / Que Đen (hỗ trợ kéo 2 ngón cùng lúc).',
+        black: 'Chế độ Đặt Que Đen: Bấm vào chân hoặc kéo trực tiếp đầu Que Đỏ / Que Đen (hỗ trợ kéo 2 ngón cùng lúc).',
+        short: 'Chế độ Bị chập: Bấm vào thiết bị bất kỳ để giả lập chập ~0 Ω, kêu bíp liên tục (bấm lại để gỡ).',
+        open: 'Chế độ Bị đứt: Bấm vào thiết bị bất kỳ để giả lập đứt ngầm / hở mạch OL (bấm lại để nối lại).',
+        degraded: 'Chế độ Bị hư: Bấm vào thiết bị bất kỳ để giả lập suy giảm / lệch thông số chuẩn (bấm lại để sửa).'
+      };
+      document.getElementById('tool-hint').textContent = hints[tool];
+      updateUI(true);
+    }
+
+    document.getElementById('set-minus').addEventListener('click', () => { tSet = Math.max(-10, +(tSet - 1).toFixed(1)); updateUI(); });
+    document.getElementById('set-plus').addEventListener('click', () => { tSet = Math.min(35, +(tSet + 1).toFixed(1)); updateUI(); });
+    document.getElementById('env-minus').addEventListener('click', () => { tEnv = Math.max(-10, +(tEnv - 1).toFixed(1)); updateUI(); });
+    document.getElementById('env-plus').addEventListener('click', () => { tEnv = Math.min(40, +(tEnv + 1).toFixed(1)); updateUI(); });
+    document.getElementById('btn-sim-temp').addEventListener('click', (e) => {
+      autoTempSim = !autoTempSim;
+      e.target.textContent = `Hạ nhiệt tự động: ${autoTempSim ? 'BẬT' : 'TẮT'}`;
+      e.target.style.background = autoTempSim ? '#1e3a8a' : '#28303b';
+    });
+
+    function setMode(newMode) {
+      mode = newMode;
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('is-active', b.dataset.mode === newMode));
+      updateUI();
+    }
+
+    document.querySelectorAll('[data-view]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const v = tab.dataset.view;
+        document.querySelectorAll('[data-view]').forEach(t => {
+          const active = t.dataset.view === v;
+          t.classList.toggle('is-active', active);
+          t.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        document.getElementById('view-equip').classList.toggle('is-hidden', v !== 'equip');
+        document.getElementById('view-circuit').classList.toggle('is-hidden', v !== 'circuit');
+      });
+    });
+
+    document.getElementById('btn-equip-pwr').addEventListener('click', () => {
+      setMode(mode === 'hot' ? 'cold' : 'hot');
+    });
+
+    document.querySelectorAll('[data-mode]').forEach(btn => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+    document.querySelectorAll('[data-tool]').forEach(chip => chip.addEventListener('click', () => setTool(chip.dataset.tool)));
+    document.querySelectorAll('.dev-node').forEach(g => {
+      g.addEventListener('click', () => {
+        const id = g.dataset.dev;
+        if (activeTool === 'short') devFault[id] = (devFault[id] === 'short') ? null : 'short';
+        else if (activeTool === 'open' || activeTool === 'broken') devFault[id] = (devFault[id] === 'open') ? null : 'open';
+        else if (activeTool === 'degraded') devFault[id] = (devFault[id] === 'degraded') ? null : 'degraded';
+        else if (DEVICES[id].isSw) { swState[id] = !swState[id]; updateUI(true); return; }
+        updateUI();
+      });
+    });
+
+    function setEqActionMode(m) {
+      eqActionMode = m;
+      document.querySelectorAll('[data-eqmode]').forEach(btn => {
+        const active = btn.dataset.eqmode === m;
+        btn.classList.toggle('is-active', active);
+        if (m === 'short' && active) { btn.style.background = '#7f1d1d'; btn.style.borderColor = '#ef4444'; }
+        else if (m === 'broken' && active) { btn.style.background = '#78350f'; btn.style.borderColor = '#f59e0b'; }
+        else if (m === 'toggle' && active) { btn.style.background = '#1e3a8a'; btn.style.borderColor = '#3b82f6'; }
+        else { btn.style.background = '#28303b'; btn.style.borderColor = '#475569'; }
+      });
+      const msg = {
+        toggle: 'Đang chọn: Bấm vào thiết bị bất kỳ để Bật / Tắt.',
+        short: 'Đang chọn CHẬP THIẾT BỊ: Bấm vào thiết bị bất kỳ để làm chập (bấm lại để gỡ).',
+        broken: 'Đang chọn LÀM HƯ THIẾT BỊ: Bấm vào thiết bị bất kỳ để làm hư/đứt (bấm lại để sửa).'
+      };
+      document.getElementById('eq-mode-hint').textContent = msg[m];
+    }
+
+    document.querySelectorAll('[data-eqmode]').forEach(btn => {
+      btn.addEventListener('click', () => setEqActionMode(btn.dataset.eqmode));
+    });
+    document.getElementById('btn-clear-faults').addEventListener('click', () => {
+      devFault = {};
+      updateUI();
+    });
+
+    function handleEquipClick(devId, toggleFn) {
+      if (eqActionMode === 'short') {
+        devFault[devId] = (devFault[devId] === 'short') ? null : 'short';
+      } else if (eqActionMode === 'broken') {
+        devFault[devId] = (devFault[devId] === 'broken') ? null : 'broken';
+      } else {
+        toggleFn();
+      }
+      updateUI();
+    }
+
+    document.getElementById('eq-dk').addEventListener('click', () => handleEquipClick('dk', () => { swState.dk = !swState.dk; }));
+    document.getElementById('eq-k').addEventListener('click', () => handleEquipClick('k', () => { swState.k = !swState.k; }));
+    document.getElementById('eq-32').addEventListener('click', () => handleEquipClick('dkn', () => { manualOff.dkn = !manualOff.dkn; }));
+    document.getElementById('eq-k1').addEventListener('click', () => handleEquipClick('k1_coil', () => { manualOff.k1 = !manualOff.k1; }));
+    document.getElementById('eq-k2').addEventListener('click', () => handleEquipClick('k2_coil', () => { manualOff.k2 = !manualOff.k2; }));
+    document.getElementById('eq-mn').addEventListener('click', () => handleEquipClick('mn', () => { manualOff.mn = !manualOff.mn; }));
+    document.getElementById('eq-q').addEventListener('click', () => handleEquipClick('q', () => { manualOff.q = !manualOff.q; }));
+    document.getElementById('eq-qdl').addEventListener('click', () => handleEquipClick('q_dl', () => { manualOff.q_dl = !manualOff.q_dl; }));
+    document.getElementById('eq-vdt').addEventListener('click', () => handleEquipClick('vdt', () => { manualOff.vdt = !manualOff.vdt; }));
+
+    document.getElementById('chip-dk').addEventListener('click', () => { swState.dk = !swState.dk; updateUI(); });
+    document.getElementById('chip-k').addEventListener('click', () => { swState.k = !swState.k; updateUI(); });
+    document.getElementById('chip-32').addEventListener('click', () => { swState.c32 = !swState.c32; updateUI(true); });
+    document.getElementById('chip-k1').addEventListener('click', () => { swState.k1c = !swState.k1c; updateUI(true); });
+    document.getElementById('chip-k2').addEventListener('click', () => { swState.k2c = !swState.k2c; updateUI(true); });
+
+    document.querySelectorAll('[data-wtool]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        setTool(chip.dataset.wtool);
+        document.querySelectorAll('[data-wtool]').forEach(c => c.classList.toggle('is-active', c.dataset.wtool === chip.dataset.wtool));
+      });
+    });
+    document.getElementById('btn-eq-clear').addEventListener('click', () => document.getElementById('btn-clear').click());
+    document.getElementById('btn-eq-reset').addEventListener('click', () => document.getElementById('btn-reset').click());
+
+    document.getElementById('btn-clear').addEventListener('click', () => { wires = []; pendingPin = null; setTool('draw'); });
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      wires = DEFAULT_WIRES.map(w => [...w]);
+      mode = 'cold';
+      tSet = 20.0; tEnv = 25.0; thermostatLatched = true;
+      swState = { dk: true, k: true, c32: false, k1c: false, k2c: false };
+      devFault = {}; manualOff = {}; pendingPin = null; redPin = 0; blkPin = 26;
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('is-active', b.dataset.mode === 'cold'));
+      setTool('draw');
+    });
+
+    updateUI();
+  </script>
+</body>
+</html>
